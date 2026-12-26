@@ -126,7 +126,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   width: 100%; height: 34px; padding: 0 12px 0 33px;
   border: 1px solid var(--research-line); border-radius: var(--research-radius);
   color: var(--research-ink); background: var(--research-card); outline: none;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  transition: border-color var(--research-motion-fast) ease, box-shadow var(--research-motion-fast) ease;
 }
 .search-field input:focus {
   border-color: color-mix(in srgb, var(--research-accent) 55%, var(--research-line));
@@ -174,7 +174,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   border: 1px solid var(--research-line); border-radius: var(--research-radius);
   background: var(--research-card); cursor: pointer;
   font-size: 12px; font-weight: 600;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease, transform 90ms ease, box-shadow 120ms ease;
+  transition: background var(--research-motion-fast) ease, border-color var(--research-motion-fast) ease, color var(--research-motion-fast) ease, transform var(--research-motion-fast) ease, box-shadow var(--research-motion-fast) ease;
 }
 .button:hover { border-color: color-mix(in srgb, var(--research-accent) 45%, var(--research-line)); background: var(--research-card-hover); }
 .button:active:not(:disabled) { transform: translateY(1px) scale(.98); box-shadow: inset 0 1px 3px rgba(24, 20, 14, .08); }
@@ -187,7 +187,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   border: 1px solid var(--research-line); border-radius: var(--research-radius);
   background: var(--research-card); cursor: pointer;
   color: var(--research-muted); font-size: 12px;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease, transform 90ms ease;
+  transition: background var(--research-motion-fast) ease, border-color var(--research-motion-fast) ease, color var(--research-motion-fast) ease, transform var(--research-motion-fast) ease;
 }
 .chip:hover { border-color: color-mix(in srgb, var(--research-accent) 40%, var(--research-line)); color: var(--research-ink); }
 .chip:active { transform: scale(.96); }
@@ -247,7 +247,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .journal-group summary::-webkit-details-marker { display: none; }
 .journal-group summary::before {
   content: '▸'; display: inline-block; width: 12px; color: var(--research-faint);
-  transition: transform 140ms ease;
+  transition: transform var(--research-motion-base) ease;
 }
 .journal-group[open] summary::before { transform: rotate(90deg); }
 .journal-group-label { color: var(--research-accent-ink); }
@@ -296,13 +296,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   display: grid;
   grid-template-columns: 42px minmax(0, 1fr) auto;
   gap: 12px;
-  align-items: center;
+  align-items: start;
   padding: 11px 12px 11px 8px;
   border: 1px solid transparent;
   border-bottom: 1px solid var(--research-line);
   border-radius: var(--research-radius);
   background: transparent;
-  transition: background 140ms ease, border-color 140ms ease;
+  transition: background var(--research-motion-base) ease, border-color var(--research-motion-base) ease;
 }
 .paper-card:hover { background: var(--research-card-hover); border-color: var(--research-line); }
 .paper-card:first-child, .paper-card:nth-child(2) { grid-column: auto; }
@@ -320,13 +320,19 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .source-pending { color: var(--research-muted); }
 .paper-card h3 { position: relative; margin: 0; font-family: var(--research-serif); font-size: 15px; line-height: 1.45; font-weight: 600; }
 .paper-card p { position: relative; margin: 0; max-width: 92ch; color: var(--research-muted); font-size: 12px; line-height: 1.65; }
+/* 署名行：作者 · 主题移到题名下方（左对齐阅读列），右侧列只留操作按钮 */
+.paper-byline {
+  margin: 0; max-width: 92ch;
+  color: var(--research-muted); font-size: 11px; line-height: 1.4;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 
 .paper-actions {
   display: grid; gap: 7px; justify-items: end; align-items: center; align-content: start;
   padding-top: 2px;
   min-width: 0;
 }
-.paper-authors { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--research-muted); font-size: 11px; text-align: right; }
+.paper-authors { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--research-muted); font-size: 11px; text-align: left; font-variant-numeric: tabular-nums; }
 .paper-buttons { display: flex; align-items: center; gap: 6px; }
 
 .pdf-import-button {
@@ -334,7 +340,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   border: 1px solid color-mix(in srgb, var(--research-accent) 30%, var(--research-line));
   border-radius: var(--research-radius); color: var(--research-accent-ink);
   background: var(--research-accent-soft); cursor: pointer; font-size: 11px; font-weight: 650;
-  transition: background 120ms ease, color 120ms ease;
+  transition: background var(--research-motion-fast) ease, color var(--research-motion-fast) ease;
 }
 .pdf-import-button svg { width: 12px; height: 12px; }
 .pdf-import-button:hover:not(:disabled) { background: var(--research-accent); color: white; }
@@ -347,7 +353,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   border: 1px solid var(--research-line); border-radius: var(--research-radius);
   color: var(--research-faint); background: transparent; cursor: pointer;
   font-size: 11px; font-weight: 600; text-decoration: none;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  transition: background var(--research-motion-fast) ease, color var(--research-motion-fast) ease, border-color var(--research-motion-fast) ease;
 }
 .source-link:hover { border-color: var(--research-accent); color: var(--research-accent-ink); background: var(--research-accent-soft); }
 /* P1 增强：阅读状态与优先级徽标 */
@@ -367,7 +373,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .method-tag-chip {
   height: 28px; padding: 0 11px; border: 1px solid var(--research-line); border-radius: 999px;
   background: transparent; color: var(--research-faint); font-size: 12px; font-weight: 650; cursor: pointer; font-family: inherit;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  transition: background var(--research-motion-fast) ease, color var(--research-motion-fast) ease, border-color var(--research-motion-fast) ease;
 }
 .method-tag-chip.active { border-color: color-mix(in srgb, var(--research-accent) 45%, var(--research-line)); color: var(--research-accent-ink); background: var(--research-accent-soft); }
 /* P2 增强：保存的检索列表 */
@@ -425,7 +431,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .screening-batch > span { margin-right: auto; color: var(--research-accent-ink); font-size: 11px; font-weight: 700; }
 .screening-batch label { display: flex; align-items: center; gap: 5px; color: var(--research-muted); font-size: 11px; }
 .screening-batch select { height: 29px; padding: 3px 24px 3px 7px; border: 1px solid var(--research-line); border-radius: var(--research-radius); background: var(--research-card); color: var(--research-ink); font-size: 11px; }
-.screening-paper-check { position: absolute; top: 10px; right: 11px; display: flex; align-items: center; gap: 4px; color: var(--research-muted); font-size: 11px; cursor: pointer; opacity: .52; transition: opacity 120ms ease; }
+.screening-paper-check { position: absolute; top: 10px; right: 11px; display: flex; align-items: center; gap: 4px; color: var(--research-muted); font-size: 11px; cursor: pointer; opacity: .52; transition: opacity var(--research-motion-fast) ease; }
 .drawer-paper:hover .screening-paper-check, .drawer-paper.screening-selected .screening-paper-check { opacity: 1; }
 .screening-paper-check input { accent-color: var(--research-accent); }
 .drawer-paper.screening-selected { border-color: color-mix(in srgb, var(--research-accent) 55%, var(--research-line)); box-shadow: inset 3px 0 0 var(--research-accent); }
@@ -664,7 +670,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .note-file > summary {
   display: grid; grid-template-columns: 32px minmax(0, 1fr) auto 18px; align-items: center; gap: 11px;
   min-height: 62px; padding: 8px 13px; cursor: pointer; list-style: none;
-  transition: background 140ms ease, border-color 140ms ease;
+  transition: background var(--research-motion-base) ease, border-color var(--research-motion-base) ease;
 }
 .note-file > summary::-webkit-details-marker { display: none; }
 .note-file > summary:hover { background: color-mix(in srgb, var(--research-accent-soft) 36%, transparent); }
@@ -678,7 +684,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .note-file-title b { overflow: hidden; color: var(--research-ink); font-family: var(--research-serif); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .note-file-title small { overflow: hidden; color: var(--research-muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .note-file-count { min-width: 24px; padding: 3px 7px; border-radius: 999px; color: var(--research-muted); background: var(--research-paper); font-size: 10px; font-weight: 750; text-align: center; }
-.note-file-chevron { color: var(--research-muted); font-size: 16px; transition: transform 150ms ease; }
+.note-file-chevron { color: var(--research-muted); font-size: 16px; transition: transform var(--research-motion-base) ease; }
 .note-file[open] .note-file-chevron { transform: rotate(180deg); }
 .note-file-sheet { padding: 20px clamp(16px, 4vw, 48px) 26px; background: color-mix(in srgb, var(--research-paper) 88%, var(--research-card)); }
 .note-file-sheet > header { margin-bottom: 4px; padding-bottom: 12px; border-bottom: 2px solid var(--research-ink); }
@@ -699,7 +705,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .drawer-note-item blockquote span { color: var(--research-accent-ink); font-family: var(--research-sans); font-size: 9px; font-weight: 800; letter-spacing: .08em; }
 .note-entry-content { color: var(--research-ink); font-size: 13px; line-height: 1.8; white-space: pre-wrap; word-break: break-word; }
-.note-entry-actions { display: flex; gap: 7px; opacity: .72; transition: opacity 120ms ease; }
+.note-entry-actions { display: flex; gap: 7px; opacity: .72; transition: opacity var(--research-motion-fast) ease; }
 .drawer-note-item:hover .note-entry-actions,
 .drawer-note-item.editing .note-entry-actions { opacity: 1; }
 .chip-small.danger { color: var(--research-muted); }
@@ -738,7 +744,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   display: grid; gap: 2px; text-align: left; padding: 11px 14px;
   border: 1px solid var(--research-line); border-radius: var(--research-radius);
   background: var(--research-card); cursor: pointer; font-family: inherit;
-  transition: border-color 120ms ease, background 120ms ease;
+  transition: border-color var(--research-motion-fast) ease, background var(--research-motion-fast) ease;
 }
 .export-option:hover { border-color: color-mix(in srgb, var(--research-accent) 45%, var(--research-line)); background: var(--research-accent-soft); }
 .export-option b { font-size: 13px; color: var(--research-ink); }
@@ -789,7 +795,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   width: 30px; height: 30px; display: grid; place-items: center;
   border: 1px solid var(--research-line); border-radius: var(--research-radius);
   background: transparent; cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease, transform 90ms ease;
+  transition: background var(--research-motion-fast) ease, color var(--research-motion-fast) ease, border-color var(--research-motion-fast) ease, transform var(--research-motion-fast) ease;
 }
 .save-button svg { width: 13px; height: 13px; }
 .save-button:hover { border-color: color-mix(in srgb, var(--research-accent) 40%, var(--research-line)); }
@@ -809,7 +815,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   min-height: 168px; padding: 16px 18px;
   border: 1px solid var(--research-line); border-radius: var(--research-radius-lg);
   background: var(--research-card); cursor: pointer;
-  transition: border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+  transition: border-color var(--research-motion-fast) ease, box-shadow var(--research-motion-fast) ease, transform var(--research-motion-fast) ease;
 }
 .project-card:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--research-accent) 34%, var(--research-line)); box-shadow: var(--research-shadow-2); }
 .project-mark { width: 30px; height: 38px; margin-bottom: 14px; border-radius: 2px 6px 6px 2px; background: var(--project-color, #9b694d); box-shadow: inset 3px 0 rgba(0,0,0,.1), 3px 4px 8px rgba(0,0,0,.08); }
@@ -826,17 +832,17 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   position: fixed; inset: 0; z-index: var(--research-z-modal); display: grid; place-items: center; padding: 24px;
   background: color-mix(in srgb, var(--research-ink) 30%, transparent);
   backdrop-filter: blur(4px);
-  animation: layer-in 160ms ease both;
+  animation: layer-in var(--research-motion-base) ease both;
 }
 .project-composer[hidden] { display: none; }
-.project-composer.closing, .modal-layer.closing { animation: layer-out 150ms ease both; }
+.project-composer.closing, .modal-layer.closing { animation: layer-out var(--research-motion-base) ease both; }
 .composer-panel, .modal-panel {
   width: min(440px, 100%); padding: 22px 24px;
   border: 1px solid var(--research-line-strong); border-radius: var(--research-radius-lg);
   background: var(--research-paper); box-shadow: var(--research-shadow-3);
-  animation: panel-in 200ms cubic-bezier(.2, .9, .25, 1.1) both;
+  animation: panel-in var(--research-motion-slow) cubic-bezier(.2, .9, .25, 1.1) both;
 }
-.project-composer.closing .composer-panel, .modal-layer.closing .modal-panel { animation: panel-out 140ms ease-in both; }
+.project-composer.closing .composer-panel, .modal-layer.closing .modal-panel { animation: panel-out var(--research-motion-base) ease-in both; }
 .composer-kicker { color: var(--research-accent-ink); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 .composer-panel h2, .modal-panel h2 { margin: 7px 0 5px; font-size: 18px; font-weight: 700; }
 .composer-panel p, .modal-copy { margin: 0 0 16px; color: var(--research-muted); font-size: 12px; line-height: 1.7; }
@@ -862,17 +868,17 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   position: fixed; inset: 0; z-index: var(--research-z-modal); display: flex; justify-content: flex-end;
   background: color-mix(in srgb, var(--research-ink) 22%, transparent);
   backdrop-filter: blur(3px);
-  animation: layer-in 160ms ease both;
+  animation: layer-in var(--research-motion-base) ease both;
 }
 .project-drawer[hidden] { display: none; }
-.project-drawer.closing { animation: layer-out 150ms ease both; }
+.project-drawer.closing { animation: layer-out var(--research-motion-base) ease both; }
 .drawer-panel {
   width: min(560px, 94%); height: 100%; padding: 20px 22px; overflow: auto;
   border-left: 1px solid var(--research-line-strong);
   background: var(--research-paper); box-shadow: -18px 0 60px rgba(30, 24, 18, .14);
-  animation: drawer-in 240ms cubic-bezier(.2, .85, .25, 1.05) both;
+  animation: drawer-in var(--research-motion-slow) cubic-bezier(.2, .85, .25, 1.05) both;
 }
-.project-drawer.closing .drawer-panel { animation: drawer-out 150ms ease-in both; }
+.project-drawer.closing .drawer-panel { animation: drawer-out var(--research-motion-base) ease-in both; }
 .drawer-panel h2 { margin: 8px 0 6px; font-size: 19px; font-weight: 700; }
 .drawer-panel > p { margin: 0 0 18px; color: var(--research-muted); font-size: 12px; line-height: 1.7; }
 .drawer-close { float: right; width: 28px; height: 28px; border: 1px solid var(--research-line); border-radius: var(--research-radius); background: transparent; cursor: pointer; font-size: 16px; line-height: 1; }
@@ -890,7 +896,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .trans-toggle { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; color: var(--research-warn); background: transparent; cursor: pointer; font-size: 11px; font-weight: 700; }
 .trans-toggle:hover { text-decoration: underline; text-underline-offset: 3px; }
 .trans-toggle b { min-width: 16px; padding: 1px 5px; border-radius: 999px; color: var(--research-warn); background: var(--research-warn-soft); font-size: 11px; font-weight: 750; }
-.trans-toggle i { width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translateY(-1px); transition: transform 160ms ease; }
+.trans-toggle i { width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translateY(-1px); transition: transform var(--research-motion-base) ease; }
 .trans-toggle.open i { transform: rotate(225deg) translate(-1px, 0); }
 .paper-translations { margin: 2px 0 0; padding: 10px 0 0; border-top: 1px dashed var(--research-line); display: grid; gap: 7px; }
 .trans-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 7px; padding: 10px 12px; border: 1px solid var(--research-line); border-radius: var(--research-radius); background: var(--research-paper); }
@@ -909,7 +915,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   display: flex; align-items: center; gap: 12px; margin: 0 0 16px; padding: 12px 14px;
   border: 1px dashed color-mix(in srgb, var(--research-accent) 45%, var(--research-line));
   border-radius: var(--research-radius-lg); color: var(--research-accent-ink);
-  background: var(--research-accent-soft); cursor: pointer; transition: border-color 120ms ease, background 120ms ease;
+  background: var(--research-accent-soft); cursor: pointer; transition: border-color var(--research-motion-fast) ease, background var(--research-motion-fast) ease;
 }
 .upload-pdf-button:hover { border-style: solid; background: color-mix(in srgb, var(--research-accent) 14%, transparent); }
 .upload-pdf-button.busy { cursor: wait; opacity: .75; }
@@ -948,7 +954,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .workspace-head .date-stamp { display: none; }
   .import-desk, .project-picker { grid-template-columns: 1fr; }
   .paper-card { grid-template-columns: 30px minmax(0, 1fr); }
-  .paper-actions { grid-column: 2; justify-items: start; grid-template-columns: minmax(0, 1fr) auto; width: 100%; }
+  /* 窄屏：操作列移到题名下方并左对齐（作者行已在正文列内） */
+  .paper-actions { grid-column: 2; justify-items: start; grid-template-columns: auto; width: 100%; }
   .paper-authors { max-width: 100%; text-align: left; min-width: 0; }
 }
 
@@ -972,7 +979,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .project-task { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 9px; align-items: start; padding: 9px 8px; border-bottom: 1px dashed color-mix(in srgb, var(--research-line) 85%, transparent); }
 .project-task:last-child { border-bottom: 0; }
 .project-task[hidden] { display: none; }
-.task-check { width: 19px; height: 19px; margin-top: 2px; padding: 0; border: 1px solid color-mix(in srgb, var(--research-accent) 46%, var(--research-line)); border-radius: 50%; color: white; background: transparent; cursor: pointer; font: 700 12px/1 var(--research-sans); transition: transform 150ms var(--research-ease), background 150ms ease; }
+.task-check { width: 19px; height: 19px; margin-top: 2px; padding: 0; border: 1px solid color-mix(in srgb, var(--research-accent) 46%, var(--research-line)); border-radius: 50%; color: white; background: transparent; cursor: pointer; font: 700 12px/1 var(--research-sans); transition: transform var(--research-motion-base) var(--research-ease), background var(--research-motion-base) ease; }
 .task-check:hover { transform: scale(1.1); background: color-mix(in srgb, var(--research-accent) 18%, transparent); }
 .task-check.checked { border-color: var(--research-ok); background: var(--research-ok); }
 .project-task.done .task-copy { opacity: .56; }
@@ -1039,7 +1046,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .card-result {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center;
   padding: 7px 8px; border: 1px solid transparent; border-radius: var(--research-radius);
-  transition: background 120ms ease, border-color 120ms ease;
+  transition: background var(--research-motion-fast) ease, border-color var(--research-motion-fast) ease;
 }
 .card-result:hover { background: var(--research-card-hover); border-color: var(--research-line); }
 .card-result-main { min-width: 0; display: grid; gap: 2px; }
@@ -1073,7 +1080,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .card-project {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center;
   padding: 9px 10px; border: 1px solid var(--research-line); border-radius: var(--research-radius);
-  background: var(--research-card); cursor: pointer; transition: border-color 120ms ease, background 120ms ease;
+  background: var(--research-card); cursor: pointer; transition: border-color var(--research-motion-fast) ease, background var(--research-motion-fast) ease;
 }
 .card-project:hover { border-color: color-mix(in srgb, var(--research-accent) 34%, var(--research-line)); background: var(--research-card-hover); }
 .card-project-main { min-width: 0; display: grid; gap: 2px; }
@@ -1097,7 +1104,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .card-button {
   height: 26px; padding: 0 10px; border: 1px solid var(--research-line); border-radius: var(--research-radius);
   background: var(--research-card); color: var(--research-ink); cursor: pointer; font-size: 11px; font-weight: 600;
-  transition: background 120ms ease, border-color 120ms ease, transform 90ms ease;
+  transition: background var(--research-motion-fast) ease, border-color var(--research-motion-fast) ease, transform var(--research-motion-fast) ease;
 }
 .card-button:hover { border-color: color-mix(in srgb, var(--research-accent) 45%, var(--research-line)); background: var(--research-card-hover); }
 .card-button:active { transform: scale(.97); }
@@ -1193,7 +1200,7 @@ body::before {
 
 /* ── 索引卡：文献卡装订线 + 衬线卷号 + hover 动效 ── */
 .paper-card {
-  grid-template-columns: var(--research-index-w) minmax(0, 1fr) auto;
+  grid-template-columns: var(--research-index-w) minmax(0, 1fr) minmax(0, 264px);
   padding-left: 14px;
   animation: reveal-card 420ms var(--research-ease) both;
 }
@@ -1201,7 +1208,7 @@ body::before {
   content: ''; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 2px;
   border-radius: 2px;
   background: color-mix(in srgb, var(--research-ink) 13%, transparent);
-  transition: background 180ms ease, transform 180ms var(--research-ease);
+  transition: background var(--research-motion-base) ease, transform var(--research-motion-base) var(--research-ease);
 }
 .paper-card:hover { transform: translateX(2px); box-shadow: var(--research-shadow-1); }
 .paper-card:hover::before { background: var(--research-accent); transform: scaleY(1.12); }
@@ -1209,15 +1216,16 @@ body::before {
   padding-top: 1px;
   font-family: var(--research-serif-display); font-style: italic;
   font-size: 19px; font-weight: 600; letter-spacing: .01em; line-height: 1.3;
-  color: color-mix(in srgb, var(--research-ink) 34%, transparent);
-  transition: color 180ms ease;
+  color: color-mix(in srgb, var(--research-ink) 48%, transparent);
+  font-variant-numeric: tabular-nums;
+  transition: color var(--research-motion-base) ease;
 }
 .paper-card:hover .paper-index { color: var(--research-accent); }
 .paper-card h3 { font-size: 16px; font-weight: 650; letter-spacing: .005em; }
 .paper-card h3::after {
   content: ''; display: block; width: 22px; height: 1px; margin-top: 7px;
   background: color-mix(in srgb, var(--research-accent) 38%, transparent);
-  transition: width 260ms var(--research-ease);
+  transition: width var(--research-motion-slow) var(--research-ease);
 }
 .paper-card:hover h3::after { width: 46px; }
 /* 入场 stagger（前 20 张卡片依次浮现） */
@@ -1276,7 +1284,7 @@ body::before {
   border-radius: 50%; background: currentColor; vertical-align: 1px;
 }
 .journal-source-chip { border-radius: 999px; letter-spacing: .01em; }
-.journal-source-chip:hover { box-shadow: var(--research-shadow-1); transform: translateY(-1px); transition: border-color .15s ease, color .15s ease, transform 150ms var(--research-ease), box-shadow 150ms ease; }
+.journal-source-chip:hover { box-shadow: var(--research-shadow-1); transform: translateY(-1px); transition: border-color .15s ease, color .15s ease, transform var(--research-motion-base) var(--research-ease), box-shadow var(--research-motion-base) ease; }
 .journal-group summary { border-radius: var(--research-radius); }
 .journal-group summary:hover { background: var(--research-card-hover); }
 
@@ -1312,7 +1320,7 @@ body::before {
 }
 .drawer-panel h2 { font-family: var(--research-serif-display); font-size: 21px; font-weight: 700; letter-spacing: .01em; }
 .drawer-panel h2::before { content: '§ '; color: var(--research-accent); font-size: 14px; }
-.drawer-papers article { position: relative; transition: border-color 150ms ease, transform 150ms var(--research-ease), box-shadow 150ms ease; }
+.drawer-papers article { position: relative; transition: border-color var(--research-motion-base) ease, transform var(--research-motion-base) var(--research-ease), box-shadow var(--research-motion-base) ease; }
 .drawer-papers article:hover { border-color: color-mix(in srgb, var(--research-accent) 36%, var(--research-line)); box-shadow: var(--research-shadow-1); transform: translateX(2px); }
 .drawer-close { border-radius: 999px; }
 .drawer-close:hover { border-color: var(--research-accent); color: var(--research-accent); }
@@ -1325,7 +1333,7 @@ body::before {
   font-size: 11px; font-weight: 700; letter-spacing: .08em;
   border-bottom: 2px solid var(--research-line-strong);
 }
-.evidence-table tbody tr { transition: background 120ms ease; }
+.evidence-table tbody tr { transition: background var(--research-motion-fast) ease; }
 .evidence-table tbody tr:hover { background: var(--research-card-hover); }
 .evidence-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--research-ink) 1.8%, transparent); }
 .evidence-table tbody tr:nth-child(even):hover { background: var(--research-card-hover); }
@@ -1336,7 +1344,7 @@ body::before {
   content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px;
   border-radius: 0 3px 3px 0;
   background: color-mix(in srgb, var(--research-accent) 34%, transparent);
-  transition: background 180ms ease;
+  transition: background var(--research-motion-base) ease;
 }
 .project-card:hover::before { background: var(--research-accent); }
 .project-card h3 { font-family: var(--research-serif-display); font-weight: 700; letter-spacing: .01em; }
@@ -1417,7 +1425,7 @@ body::before {
   display: inline-grid; place-items: center;
   width: 30px; height: 30px; border-radius: 999px;
   border: 1px solid transparent; background: transparent; color: var(--research-muted);
-  cursor: pointer; transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  cursor: pointer; transition: background var(--research-motion-fast) ease, color var(--research-motion-fast) ease, border-color var(--research-motion-fast) ease;
 }
 .modal-close:hover, .drawer-close:hover, .composer-close:hover {
   background: color-mix(in srgb, var(--research-ink) 7%, transparent);
@@ -1457,8 +1465,10 @@ body::before {
   --research-space-6: 32px;
   --research-radius-control: 8px;
   --research-radius-card: 12px;
-  --research-motion-fast: 120ms;
-  --research-motion-base: 180ms;
+  --research-motion-fast: 120ms;   /* 悬停 / 按压 / 焦点反馈 */
+  --research-motion-base: 160ms;   /* 默认过渡：显隐、描边、位移 */
+  --research-motion-slow: 220ms;   /* 展开 / 收起 / 面板滑动 */
+  /* 动效约定：时长只用上面三档，曲线只用 --research-ease；新增代码不得写字面量。 */
   /* v36：层叠刻度。遮罩 < 通知 < 浮动菜单（保持既有实际层级关系） */
   --research-z-modal: 40;
   --research-z-toast: 70;
@@ -1737,8 +1747,11 @@ body::before {
   padding-bottom: 8px;
   border-bottom-color: var(--research-line-strong);
 }
-.section-heading h2 { font-family: var(--research-serif); font-size: 16px; }
-.paper-card { padding-top: 13px; padding-bottom: 13px; }
+/* 列表层级：区块标题比行内标题高一档，避免与文献题名同号 */
+.section-heading h2 { font-family: var(--research-serif); font-size: 17px; letter-spacing: .015em; }
+.section-heading span { font-variant-numeric: tabular-nums; }
+/* 行密度与几何：三列定宽，右列固定 264px，行距收紧到 10px */
+.paper-card { padding-top: 10px; padding-bottom: 10px; }
 .paper-card:hover { box-shadow: 0 3px 12px color-mix(in srgb, var(--research-ink) 5%, transparent); }
 
 @media (max-width: 900px) {
@@ -1759,7 +1772,7 @@ body::before {
   width: 30px; height: 30px; padding: 0;
   border: 1px solid transparent; border-radius: var(--research-radius);
   color: var(--research-muted); background: transparent; cursor: pointer;
-  transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
+  transition: color var(--research-motion-base) ease, background var(--research-motion-base) ease, border-color var(--research-motion-base) ease;
 }
 .app-bar-gear svg { width: 15px; height: 15px; }
 .app-bar-gear:hover { color: var(--research-accent-ink); background: var(--research-card-hover); border-color: var(--research-line); }
@@ -1793,7 +1806,7 @@ body.hr-motion-reduced *, body.hr-motion-reduced *::before, body.hr-motion-reduc
   transition-duration: 0.01ms !important;
 }
 body.hr-motion-standard .hr-next-step, body.hr-motion-standard .hr-copilot-item, body.hr-motion-standard .hr-pipe-stage {
-  transition: border-color 160ms ease, background 160ms ease, transform 120ms ease;
+  transition: border-color var(--research-motion-base) ease, background var(--research-motion-base) ease, transform var(--research-motion-fast) ease;
 }
 
 /* ── 项目抽屉：页签化驾驶舱 ── */
@@ -1811,7 +1824,7 @@ body.hr-motion-standard .hr-next-step, body.hr-motion-standard .hr-copilot-item,
   padding: 7px 8px; border: 0; border-radius: var(--research-radius);
   color: var(--research-muted); background: transparent; cursor: pointer;
   font-size: 13px; font-weight: 600; white-space: nowrap;
-  transition: color 140ms ease, background 140ms ease;
+  transition: color var(--research-motion-base) ease, background var(--research-motion-base) ease;
 }
 .drawer-tabs [data-drawer-tab]:hover { color: var(--research-ink); background: var(--research-card-hover); }
 .drawer-tabs [data-drawer-tab].active { color: var(--research-accent-ink); background: var(--research-accent-soft); }
@@ -1832,7 +1845,7 @@ body.hr-motion-standard .hr-next-step, body.hr-motion-standard .hr-copilot-item,
   border: 1px solid color-mix(in srgb, var(--research-accent) 40%, var(--research-line));
   border-radius: var(--research-radius-lg);
   background: linear-gradient(135deg, color-mix(in srgb, var(--research-accent) 6%, var(--research-card)), var(--research-card));
-  transition: border-color 160ms ease;
+  transition: border-color var(--research-motion-base) ease;
 }
 .hr-next-step:hover { border-color: color-mix(in srgb, var(--research-accent) 56%, var(--research-line)); }
 .hr-next-toggle {
@@ -1842,7 +1855,7 @@ body.hr-motion-standard .hr-next-step, body.hr-motion-standard .hr-copilot-item,
 }
 .hr-next-toggle i {
   width: 8px; height: 8px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
-  transform: rotate(45deg) translateY(-2px); transition: transform 180ms ease; opacity: .7;
+  transform: rotate(45deg) translateY(-2px); transition: transform var(--research-motion-base) ease; opacity: .7;
 }
 .hr-next-step.collapsed .hr-next-toggle i { transform: rotate(-135deg) translate(0, 0); }
 .hr-next-step.collapsed .hr-next-body { display: none; }
@@ -1867,7 +1880,7 @@ body.hr-motion-standard .hr-next-step, body.hr-motion-standard .hr-copilot-item,
   display: grid; gap: 5px; padding: 10px 12px;
   border: 1px solid var(--research-line); border-left: 3px solid color-mix(in srgb, var(--research-accent) 55%, transparent);
   border-radius: var(--research-radius); background: var(--research-card);
-  transition: border-color 160ms ease, background 160ms ease;
+  transition: border-color var(--research-motion-base) ease, background var(--research-motion-base) ease;
 }
 .hr-copilot-item:hover { background: var(--research-card-hover); }
 .hr-copilot-item[data-kind="task"] { border-left-color: var(--research-warn); }
@@ -2020,7 +2033,7 @@ body.hr-motion-standard .hr-next-step, body.hr-motion-standard .hr-copilot-item,
   content: ''; flex: none; width: 6px; height: 6px; margin-left: 2px;
   border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
   transform: rotate(45deg) translateY(-2px); transform-origin: center;
-  transition: transform 160ms cubic-bezier(.2,.8,.2,1);
+  transition: transform var(--research-motion-base) cubic-bezier(.2,.8,.2,1);
 }
 .journal-disclosure[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px); }
 .journal-disclosure > summary .journal-bar-title::before { content: none; }
@@ -2043,7 +2056,7 @@ body.hr-motion-standard .hr-next-step, body.hr-motion-standard .hr-copilot-item,
 .drawer-disclosure > summary::after {
   content: ''; width: 6px; height: 6px; flex: none;
   border-right: 1.5px solid var(--research-muted); border-bottom: 1.5px solid var(--research-muted);
-  transform: rotate(45deg) translateY(-2px); transition: transform 160ms cubic-bezier(.2,.8,.2,1);
+  transform: rotate(45deg) translateY(-2px); transition: transform var(--research-motion-base) cubic-bezier(.2,.8,.2,1);
 }
 .drawer-disclosure[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px); }
 .drawer-disclosure-body { padding: 4px 12px 12px; border-top: 1px solid var(--research-line); }
@@ -2096,7 +2109,7 @@ button[aria-busy="true"], .button[aria-busy="true"] { cursor: wait; }
   min-width: 62px; padding: 5px 10px; border-radius: var(--research-radius);
   color: var(--research-muted); text-align: center; text-decoration: none;
   font-size: 12px; font-weight: 650;
-  transition: color 140ms cubic-bezier(.2,.8,.2,1), background 140ms cubic-bezier(.2,.8,.2,1), box-shadow 140ms cubic-bezier(.2,.8,.2,1);
+  transition: color var(--research-motion-base) cubic-bezier(.2,.8,.2,1), background var(--research-motion-base) cubic-bezier(.2,.8,.2,1), box-shadow var(--research-motion-base) cubic-bezier(.2,.8,.2,1);
 }
 .workspace-switcher a:hover { color: var(--research-ink); background: var(--research-card-hover); }
 .workspace-switcher a[aria-current="page"] {
@@ -2168,9 +2181,9 @@ button[aria-busy="true"], .button[aria-busy="true"] { cursor: wait; }
   width: min(560px, 100%); overflow: hidden;
   border: 1px solid var(--research-line-strong); border-radius: var(--research-radius-card);
   background: var(--research-paper); box-shadow: var(--research-shadow-3);
-  animation: panel-in 190ms cubic-bezier(.2,.9,.25,1) both;
+  animation: panel-in var(--research-motion-base) cubic-bezier(.2,.9,.25,1) both;
 }
-.command-layer.closing .command-palette { animation: panel-out 120ms cubic-bezier(.4,0,1,1) both; }
+.command-layer.closing .command-palette { animation: panel-out var(--research-motion-fast) cubic-bezier(.4,0,1,1) both; }
 .command-search { display: grid; grid-template-columns: 18px minmax(0,1fr) auto; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--research-line); }
 .command-search svg { width: 16px; color: var(--research-muted); }
 .command-search input { width: 100%; height: 34px; border: 0; outline: 0; color: var(--research-ink); background: transparent; font: 13px/1.4 var(--research-sans); }
@@ -2199,10 +2212,10 @@ button[aria-busy="true"], .button[aria-busy="true"] { cursor: wait; }
   color: var(--research-ink); background: color-mix(in srgb, var(--research-paper) 94%, transparent);
   box-shadow: var(--research-shadow-3);
   font-size: 13px; line-height: 1.5;
-  animation: hana-toast-in 200ms cubic-bezier(.2,.9,.25,1.05) both;
+  animation: hana-toast-in var(--research-motion-slow) cubic-bezier(.2,.9,.25,1.05) both;
   max-width: 100%;
 }
-.hana-toast.leaving { pointer-events: none; animation: hana-toast-out 150ms cubic-bezier(.4,0,1,1) both; }
+.hana-toast.leaving { pointer-events: none; animation: hana-toast-out var(--research-motion-base) cubic-bezier(.4,0,1,1) both; }
 .hana-toast-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--research-accent); }
 .hana-toast.success .hana-toast-dot { background: var(--research-ok); }
 .hana-toast.error .hana-toast-dot { background: var(--research-danger); }
@@ -2232,7 +2245,7 @@ button[aria-busy="true"], .button[aria-busy="true"] { cursor: wait; }
   display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
   border: 1px solid var(--research-line); border-radius: var(--research-radius-control);
   color: var(--research-muted); background: var(--research-card);
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease, transform 90ms ease;
+  transition: background var(--research-motion-fast) ease, color var(--research-motion-fast) ease, border-color var(--research-motion-fast) ease, transform var(--research-motion-fast) ease;
 }
 .hr-head-tool svg { width: 15px; height: 15px; }
 .hr-head-tool:hover {
@@ -2240,6 +2253,23 @@ button[aria-busy="true"], .button[aria-busy="true"] { cursor: wait; }
   border-color: color-mix(in srgb, var(--research-accent) 45%, var(--research-line));
   background: var(--research-accent-soft);
 }
+
+/* 嵌入式（宿主 overlay）内的关闭入口：位于内容区，不受桌面壳标题栏影响 */
+.hr-embed-exit {
+  display: inline-flex; align-items: center; gap: 5px; flex: none;
+  height: 28px; margin-right: 6px; padding: 0 10px;
+  border: 1px solid var(--research-line); border-radius: var(--research-radius-control);
+  background: var(--research-card); color: var(--research-ink);
+  font-family: var(--research-sans); font-size: 12px; line-height: 1; cursor: pointer;
+  transition: background var(--research-motion-fast) ease, border-color var(--research-motion-fast) ease, transform var(--research-motion-fast) ease;
+}
+.hr-embed-exit span { font-size: 13px; }
+.hr-embed-exit:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--research-accent) 45%, var(--research-line));
+  background: var(--research-accent-soft); color: var(--research-accent-ink);
+}
+.hr-embed-exit:focus-visible { outline: 2px solid var(--research-accent); outline-offset: 2px; }
 
 @media (max-width: 620px) {
   .command-trigger { width: 30px; padding: 0; }
@@ -2286,7 +2316,7 @@ button[aria-busy="true"], .button[aria-busy="true"] { cursor: wait; }
 
 .native-shell .project-grid { gap: 8px; }
 .native-shell .project-card {
-  border-radius: var(--research-radius-control); box-shadow: none; transition: border-color 120ms ease, background 120ms ease;
+  border-radius: var(--research-radius-control); box-shadow: none; transition: border-color var(--research-motion-fast) ease, background var(--research-motion-fast) ease;
 }
 .native-shell .project-card:hover {
   transform: none; box-shadow: none; border-color: var(--research-line-strong); background: var(--research-card-hover);
@@ -2300,7 +2330,7 @@ button[aria-busy="true"], .button[aria-busy="true"] { cursor: wait; }
 .project-detail-view .drawer-panel {
   width: 100%; min-width: 0; max-width: none; height: auto; min-height: 0; overflow: visible;
   padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
-  animation: native-detail-in 140ms cubic-bezier(.2,.8,.2,1) both;
+  animation: native-detail-in var(--research-motion-base) cubic-bezier(.2,.8,.2,1) both;
 }
 .project-detail-view .drawer-panel::before { display: none; }
 .project-detail-view .drawer-panel h2::before { content: none; }
@@ -2451,7 +2481,7 @@ button[aria-busy="true"], .button[aria-busy="true"] { cursor: wait; }
   border: 0; border-bottom: 1px solid var(--research-line); border-radius: 0;
   background: transparent; box-shadow: none;
   animation: none !important;
-  transition: background 120ms cubic-bezier(.2,.8,.2,1);
+  transition: background var(--research-motion-fast) cubic-bezier(.2,.8,.2,1);
 }
 .native-literature-view .paper-card::before,
 .native-literature-view .paper-card h3::after { display: none; }
@@ -2496,7 +2526,7 @@ button[aria-busy="true"], .button[aria-busy="true"] { cursor: wait; }
 .native-literature-view .paper-more > summary { padding-inline: 7px; background: transparent; }
 .native-literature-view .paper-more-menu {
   transform-origin: top right;
-  animation: literature-menu-in 130ms cubic-bezier(.2,.8,.2,1) both;
+  animation: literature-menu-in var(--research-motion-fast) cubic-bezier(.2,.8,.2,1) both;
 }
 @keyframes literature-menu-in {
   from { opacity: 0; transform: translateY(-3px); }
@@ -2673,7 +2703,7 @@ button[aria-busy="true"], .button[aria-busy="true"] { cursor: wait; }
 .duplicate-confidence.high { color: var(--research-accent-ink); background: var(--research-accent-soft); }
 .duplicate-compare { display: grid; grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); align-items: stretch; padding: 10px; }
 .duplicate-versus { display: grid; place-items: center; color: var(--research-faint); font-family: var(--research-serif-display); font-size: 11px; letter-spacing: .12em; }
-.duplicate-paper-choice { position: relative; display: grid; align-content: start; gap: 4px; min-width: 0; padding: 13px 14px; border: 1px solid transparent; border-radius: var(--research-radius-control); background: var(--research-paper); cursor: pointer; transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease; }
+.duplicate-paper-choice { position: relative; display: grid; align-content: start; gap: 4px; min-width: 0; padding: 13px 14px; border: 1px solid transparent; border-radius: var(--research-radius-control); background: var(--research-paper); cursor: pointer; transition: border-color var(--research-motion-base) ease, background var(--research-motion-base) ease, box-shadow var(--research-motion-base) ease; }
 .duplicate-paper-choice:hover { border-color: color-mix(in srgb, var(--research-accent) 30%, var(--research-line)); }
 .duplicate-paper-choice.preferred { border-color: color-mix(in srgb, var(--research-accent) 52%, var(--research-line)); background: color-mix(in srgb, var(--research-paper) 92%, var(--research-accent-soft)); box-shadow: inset 3px 0 0 var(--research-accent); }
 .duplicate-paper-choice input { position: absolute; opacity: 0; pointer-events: none; }
@@ -2895,8 +2925,8 @@ a.button:hover, a.button:focus-visible { color: var(--research-accent-ink); }
 
 /* 视图转场（Chromium View Transitions；其余浏览器直接切换） */
 @media (prefers-reduced-motion: no-preference) {
-  ::view-transition-old(root) { animation: hana-vt-out 140ms cubic-bezier(.4,0,1,1) both; }
-  ::view-transition-new(root) { animation: hana-vt-in 220ms cubic-bezier(.22,.8,.24,1) both; }
+  ::view-transition-old(root) { animation: hana-vt-out var(--research-motion-base) cubic-bezier(.4,0,1,1) both; }
+  ::view-transition-new(root) { animation: hana-vt-in var(--research-motion-slow) cubic-bezier(.22,.8,.24,1) both; }
 }
 @keyframes hana-vt-out { to { opacity: 0; transform: translateY(-6px); } }
 @keyframes hana-vt-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -2906,9 +2936,9 @@ a.button:hover, a.button:focus-visible { color: var(--research-accent-ink); }
   position: fixed;
   left: 0; top: 0;
   min-width: 200px; max-width: 320px;
-  animation: menu-pop-in 150ms cubic-bezier(.2,.9,.25,1.08) both;
+  animation: menu-pop-in var(--research-motion-base) cubic-bezier(.2,.9,.25,1.08) both;
 }
-.menu-pop.context-menu.closing { opacity: 0; transition: opacity 120ms ease; pointer-events: none; }
+.menu-pop.context-menu.closing { opacity: 0; transition: opacity var(--research-motion-fast) ease; pointer-events: none; }
 .context-menu-item {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   width: 100%; padding: 9px 11px; border: 0; border-radius: var(--research-radius);
@@ -2940,7 +2970,7 @@ a.button:hover, a.button:focus-visible { color: var(--research-accent-ink); }
 .evidence-method { border: 1px solid var(--research-line); border-radius: var(--research-radius-control); background: var(--research-paper); overflow: clip; }
 .evidence-method > summary { display: grid; grid-template-columns: 34px minmax(0,1fr) auto 8px; align-items: center; gap: 10px; min-height: 60px; padding: 9px 13px; list-style: none; cursor: pointer; }
 .evidence-method > summary::-webkit-details-marker { display: none; }
-.evidence-method > summary::after { content: ''; width: 6px; height: 6px; border-right: 1.5px solid var(--research-muted); border-bottom: 1.5px solid var(--research-muted); transform: rotate(45deg) translateY(-2px); transition: transform 150ms ease; }
+.evidence-method > summary::after { content: ''; width: 6px; height: 6px; border-right: 1.5px solid var(--research-muted); border-bottom: 1.5px solid var(--research-muted); transform: rotate(45deg) translateY(-2px); transition: transform var(--research-motion-base) ease; }
 .evidence-method[open] > summary::after { transform: rotate(225deg) translate(-1px,-1px); }
 .evidence-method[open] > summary { background: color-mix(in srgb, var(--research-accent-soft) 45%, var(--research-paper)); }
 .evidence-method-index { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: var(--research-accent-ink)!important; background: var(--research-accent-soft); font: 750 11px/1 var(--research-sans); letter-spacing: 0!important; }

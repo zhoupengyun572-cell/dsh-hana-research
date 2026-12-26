@@ -2,6 +2,61 @@
 
 本项目的显著变更记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本（Beta 期以 `-beta.N` 标注）。
 
+## [0.7.0-beta.1] - 2026-12-26
+
+本次公开预发布包含下方 0.6 与 0.5.1 开发版本的改动。由 0.5.0-beta.1 升级前，请退出 Harness 并备份完整的插件数据目录。
+
+- 项目库采用蓝白侧栏和三列卡片，支持状态筛选、分页和列表视图，阅读进度按项目内已读文献计算。
+- 项目内增加证据工作流，展示 PRISMA 台账、筛选结果和证据矩阵预览，支持直接打开单篇文献进行整理。
+- 学术检索按来源、年份和 PDF 链接筛选返回结果，AI 综述与推荐在侧栏显示。
+- 统一前端资源、健康检查与联网请求使用的版本号。补充桌面版与网页版安装步骤、示例截图、升级与恢复说明。
+- 将实时检索单列为联网测试，在常规测试中覆盖数据源故障与结果去重。发布时复用通过 CI 校验的安装包。
+- 继续使用 schema v22，无需迁移数据库。
+
+## [0.6.0-beta.1] - 2026-12-26
+
+- 将库内查找、学术检索和本地 PDF 全文检索分开，支持 DOI 查找、组合筛选、全库排序和摘要展开。
+- 增加收藏、本地 PDF、阅读状态及已读比例，支持从文献列表进入所属项目的阅读器。
+- 项目卡显示文献、PDF 和笔记数量，支持排序与搜索清空。
+- 阅读器增加页码进度、临时专注阅读和窄屏侧栏切换。修正缩略图和批注定位使用的翻页接口。
+- 继续使用 schema v22，无需迁移数据库。
+
+## [0.5.1-beta.2] - 2026-11-11
+
+界面可用性修复（不影响数据与 schema，升级无需迁移）。
+
+### 修复
+
+- **科研工作区关闭按钮点不动**。真因：桌面壳在网页内容之上自绘标题栏（左侧「应用 / 编辑」菜单、右侧窗口按钮），该条带属于窗口拖动区；插件 overlay 从 `y=0` 铺满时顶栏整体被壳层压住，点击无法到达按钮，只有 Esc 生效（Esc 直接改状态，不经点击，故一直可用）。改为：
+  - 桌面壳下 overlay 整体下移 64px 让出标题栏（浏览器模式不下移）；
+  - 顶栏与按钮声明 `-webkit-app-region: no-drag`；
+  - **同源 iframe 内部顶栏新增「← 关闭」按钮**（位于内容区，不受壳层影响），经 `postMessage('hana-research.overlay-close')` 通知父页面收起 overlay。
+- 三条关闭路径并存：顶栏按钮 / 页内按钮 / Esc（父文档与 iframe 内均监听）。
+
+### 变更
+
+- 版本号升至 `0.5.1-beta.2` 以强制刷新前端资产缓存（`ASSET_VERSION` 与 `HANA_RELEASE_VERSION` 共用）。
+
+## [0.5.1-beta.1] - 2026-11-11
+
+文献工作区升级版：在保留 0.1.x 兼容的前提下，正式支持 DeepSeek Harness 0.2.x（实机 `@deepseek-ai/dsh-tools 0.2.2-rc.1`）。
+
+### 修复
+
+- 系统提示注入改用 0.2.x 的 `agent/created` 事件。旧 `agent/session-start` 在 0.2.x 已从事件目录移除，导致每个新会话注入的 HanaResearch 使用约定与订阅提醒**静默失效**（不报错、只是不生效）；`agent/created` 的 payload 仍带 `agent`，注册到 agent scoped ctx 的 `systemPrompt.section` 行为不变。
+
+### 变更
+
+- `@deepseek-ai/dsh-tools` peer 范围由 `>=0.1.0-rc.13 <0.2.0` 放宽为 `>=0.1.0-rc.13 <0.3.0`，一份包同时覆盖 0.1.x 与 0.2.x 宿主。
+- `package.json` 的 `dsh` 清单新增 `engines.dsh`（`>=0.1.0-rc.13`）与 `compatibility.dshReleases`，与社区插件的兼容性声明惯例一致。
+- 版本号统一升至 `0.5.1-beta.1`（package.json / `lib/version.js` / `web/package.json` 共用，前端资产缓存随之刷新）。
+
+### 兼容性（按 0.2.2-rc.1 复核的接口）
+
+- 已确认可用：`webServer.register({ kind: 'prefix' })`（匹配顺序 exact → 最长前缀 → fallback）、`ctx.tools.register` + `defineTool`（`parameters` 扁平映射与 `output.schema/render` 形状未变）、`systemPrompt.section({ name, order, text })`、`timer.timeout`、`agentDefaultModel.currentSelection()`，以及客户端 5 个 Slot（`sidebar.footer.action`、`shell.overlay`、`conversation.input.dock`、`tool.call.toolview`、`settings.section`）与 `ctx.slots.inject/register`。
+- 形状未变但尚未在 0.2.x 上实测触发：`approval.request`（仅写工具被调用时触达）与 `llm.stream`（仅 AI 功能触达）；两者在代码中均有防御性错误处理，失败会降级为友好错误而不阻断主流程。
+- 安装方式由 `web` profile 改为直接装入当前桌面 profile；`desktop` 与 `web` 两个 profile 的 bundle 集合互相独立，此前"客户端看不到插件"即由此导致。
+
 ## [0.5.0-beta.1] - 2026-09-05
 
 ### 新增

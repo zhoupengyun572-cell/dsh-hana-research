@@ -4,15 +4,36 @@ node_modules/
 # 运行时临时产物
 .playwright-cli/
 output/
-work/node_modules/
-work/qa-export-data/
 *.log
 *.tmp
 .DS_Store
 Thumbs.db
+
+# 验证套件截图输出（tools/verify-*.mjs 运行时自动生成）
+tools/shots/
+
+# 本地协作工具日志（不入发布包，也不入版本库）
+.workbuddy/
+memory/
+Hana-Showcase/
+CLAUDE.md
+docs/PRD.md
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.tgz
+*.pdf
+*.sqlite*
+*.db-journal
+assets/*.map
 
 # 本地数据库文件（正式数据在 $DSH_HOME/plugin-data 下，不在仓库内）
 *.db
 *.db-wal
 *.db-shm
 *.bak-v*
+
+# 旧版概览截图仅供本地对照
+docs/images/project-overview.png

@@ -1,3 +1,5 @@
+import { libraryCounts, libraryOrders, selectPapers } from './library-model.js';
+
 const root = document.querySelector('#research-root');
 
 // ── v38b：安全存储访问层 ──
@@ -32,6 +34,24 @@ let workspace = document.body.dataset.workspace === 'projects' ? 'projects' : 'l
 // v38b：Harness 宿主已自带「文献中心 / 项目库」页签（v23 裁决：插件内不重复导航）。
 // 内嵌于宿主 iframe 时隐藏插件内切换器；独立打开（深链接/浏览器直达）时保留，页面才可互切。
 const HANA_EMBEDDED = (() => { try { return window.parent !== window; } catch { return true; } })();
+// 当外层退出按钮可点击时合并两行工具栏。被桌面标题栏遮挡时保留页内退出按钮。
+function syncHostBar() {
+  let reachable = false;
+  try {
+    const host = window.parent.document;
+    const exit = host.querySelector('.hr-overlay__exit');
+    if (exit) {
+      const box = exit.getBoundingClientRect();
+      reachable = exit.contains(host.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    }
+  } catch { /* 跨域嵌入保留页内导航 */ }
+  document.body.classList.toggle('has-host-bar', reachable);
+}
+if (HANA_EMBEDDED) {
+  syncHostBar();
+  window.addEventListener('resize', syncHostBar);
+  window.addEventListener('load', syncHostBar);
+}
 const searchIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>';
 const sparkIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/></svg>';
 const researchMarkIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>';
@@ -61,6 +81,11 @@ const state = {
   // P2 增强：保存的检索
   savedSearches: [],
   searchNewIds: [],
+  favoriteOnly: false,
+  localPdfOnly: false,
+  paperOrder: 'year',
+  searchScope: 'library',
+  searchDraft: null,
   query: '',
   busyPaperId: null,
   searchQuery: '',
@@ -309,9 +334,9 @@ function bindContextMenus() {
         || state.projectPapers?.find(item => item.id === paperCard.dataset.paperId);
       if (!paper) return;
       const items = [];
-      const projectIdForReader = state.selectedProjectId || (state.drawerProjectId ?? '');
+      const projectIdForReader = workspace === 'literature' ? libraryReaderProject(paper) : state.drawerProjectId || state.selectedProjectId;
       if (paper.attachmentId && projectIdForReader) {
-        items.push({ label: '在阅读器打开', hint: 'PDF 精读', onSelect: () => openPdfReader(projectIdForReader, paper.attachmentId) });
+        items.push({ label: '在阅读器打开', hint: 'PDF 精读', onSelect: () => openPdfReader(projectIdForReader, paper.attachmentId, workspace === 'literature' ? 'literature-center' : 'project-detail') });
       }
       items.push({ label: '复制标题', onSelect: () => copyTextToClipboard(paper.title || '') });
       if (paper.doi) items.push({ label: '复制 DOI', hint: String(paper.doi), onSelect: () => copyTextToClipboard(String(paper.doi)) });
@@ -364,8 +389,6 @@ function installHanaShortcuts(enabled) {
       if (event.key.toLowerCase() === 'p') { event.preventDefault(); renderCommandPalette(); return; }
       return;
     }
-    // v36：Esc 必须先于「输入中」判断——弹层内自动聚焦输入框后，Esc 仍要能关层。
-    if (event.key === 'Escape') { closeModalLayer(); closeProjectDrawer(); return; }
     if (typing) return;
     if (event.key.toLowerCase() === 'n' && workspace === 'projects') {
       const composer = document.querySelector('#project-composer');
@@ -380,8 +403,18 @@ function installHanaShortcuts(enabled) {
 /** 顶栏与页面动作入口（shell 渲染后由事件委托绑定）。 */
 function ensureSettingsButtonBinding() {
   root.addEventListener('click', (event) => {
+    // 嵌入式（宿主 overlay iframe）内的关闭入口：经 postMessage 通知父页面收起 overlay。
+    // 父页顶栏位于桌面壳标题栏之下时可能点不到，这条路径一定在内容区里。
+    if (event.target.closest('[data-overlay-close]')) {
+      try {
+        window.parent.postMessage({ type: 'hana-research.overlay-close' }, window.location.origin);
+      } catch { /* 跨源时静默：用户仍可用 Esc */ }
+      return;
+    }
     if (event.target.closest('#open-settings, [data-open-settings]')) renderSettingsModal();
     if (event.target.closest('#open-command-palette, [data-open-command-palette]')) renderCommandPalette();
+    const destination = event.target.closest('[data-library-destination]');
+    if (destination) goLibrary(destination.dataset.libraryDestination);
     const routeLink = event.target.closest('.workspace-switcher [data-route]');
     // 普通左键拦截为客户端路由；Ctrl/Cmd/Shift/中键交给浏览器原行为（新开标签等）。
     if (routeLink && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
@@ -504,7 +537,7 @@ function executePaletteCommand(id) {
   }
   if (id === 'focus-search') {
     afterClose(() => {
-      const input = document.querySelector('#project-search, #paper-search, #live-search, .search-field input');
+      const input = document.querySelector(workspace === 'projects' ? '#project-search' : state.searchScope === 'web' ? '#live-search' : '#paper-search');
       input?.focus();
       input?.select?.();
     });
@@ -655,12 +688,24 @@ async function runButtonAction(button, options, operation) {
 const HR_ICON_PALETTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9V5a2 2 0 1 0-2 2h4Zm6 0V5a2 2 0 1 1 2 2h-4Zm-6 6v4a2 2 0 1 1-2-2h4Zm6 0v4a2 2 0 1 0 2-2h-4Z"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>';
 const HR_ICON_GEAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>';
 
-const HR_ICON_BRAND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>';
+const HR_ICON_BRAND = '<svg viewBox="0 0 52 54" aria-hidden="true"><defs><linearGradient id="hanaWing" x2="1" y2="1"><stop stop-color="#1545e7"/><stop offset="1" stop-color="#56d4f2"/></linearGradient></defs><path fill="#1c5af4" d="M3 49V17Q3 3 18 2v31Q18 48 3 49Z"/><path fill="url(#hanaWing)" d="M34 2q15 2 15 17v16q0 13-15 17Z"/><path fill="url(#hanaWing)" d="M3 49q0-29 20-29h8q14 0 18-14 0 27-19 27h-9Q9 33 3 49Z"/></svg>';
 
-function shell(kicker, title, copy, body, topActions = '') {
+function goLibrary(view) {
+  safeStorage.sessionSet('hana-library-destination', view);
+  if (HANA_EMBEDDED) {
+    try {
+      const tab = window.parent.document.querySelector('[data-hana-page="literature"]');
+      if (tab) return tab.click();
+    } catch { /* Standalone route fallback */ }
+  }
+  navigateWorkspace('literature');
+}
+
+function shell(kicker, title, body, topActions = '') {
   return `<div class="research-shell native-shell">
     <header class="app-bar">
-      <div class="app-bar-brand"><span class="app-bar-mark" aria-hidden="true">${HR_ICON_BRAND}</span><span class="app-bar-title">文献研究台</span></div>
+      ${HANA_EMBEDDED ? `<button type="button" class="hr-embed-exit" data-overlay-close title="关闭科研工作区（Esc）" aria-label="关闭科研工作区"><span aria-hidden="true">←</span>关闭</button>` : ''}
+      <div class="app-bar-brand"><span class="app-bar-mark" aria-hidden="true">${HR_ICON_BRAND}</span><span class="app-bar-title">DSH Hana <b>Research</b></span></div>
       ${HANA_EMBEDDED ? '' : `<nav class="workspace-switcher" aria-label="工作区切换">
         <a href="/ui/hana-research/literature" data-route="literature">文献中心</a>
         <a href="/ui/hana-research/projects" data-route="projects">项目库</a>
@@ -673,7 +718,8 @@ function shell(kicker, title, copy, body, topActions = '') {
     </header>
     <main class="app-content">
       <header class="native-page-head">
-        <div><span class="native-page-kicker">${kicker}</span><h1>${title}</h1><p class="workspace-copy">${copy}</p></div>
+        <div><span class="native-page-kicker">${kicker}</span><h1>${title}</h1>${kicker === 'PROJECTS' ? '<p>管理研究项目，跟踪文献阅读与整理进度</p>' : ''}</div>
+        ${kicker === 'PROJECTS' ? `<label class="desk-find">${searchIcon}<input type="search" id="project-search" aria-label="搜索项目" placeholder="搜索项目名称、关键词…"></label>` : ''}
         ${topActions ? `<div class="native-page-actions">${topActions}</div>` : ''}
       </header>
       ${body}
@@ -704,8 +750,11 @@ function clearLoadingSlowTimer() {
   if (loadingSlowTimer) { window.clearTimeout(loadingSlowTimer); loadingSlowTimer = null; }
 }
 
-function paperPagePath(page = 1, extra = {}) {
+function paperParams(page = 1, extra = {}) {
   const params = new URLSearchParams({ paged: '1', page: String(page), pageSize: String(state.paperPagination.pageSize || PAPER_RENDER_BATCH) });
+  if (state.favoriteOnly) params.set('favorite', '1');
+  if (state.localPdfOnly) params.set('localPdf', '1');
+  params.set('order', state.paperOrder);
   if (state.query) params.set('q', state.query);
   if (state.activeTopic !== '全部') params.set('topic', state.activeTopic);
   if (state.activeVenue !== '全部') params.set('venue', state.activeVenue);
@@ -716,7 +765,11 @@ function paperPagePath(page = 1, extra = {}) {
   Object.entries(extra || {}).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
   });
-  return `/papers?${params.toString()}`;
+  return params;
+}
+
+function paperPagePath(page = 1, extra = {}) {
+  return '/papers?' + paperParams(page, extra);
 }
 
 function applyPaperPageData(data, { append = false } = {}) {
@@ -781,6 +834,10 @@ async function loadNextPaperPage() {
 }
 
 function schedulePaperPageReload(immediate = false) {
+  // 输入时立即使上一页的在途响应失效，防止旧结果覆盖新条件。
+  ++paperRequestToken;
+  state.paperLoading = true;
+  syncPaperCountAndPager();
   if (paperFilterTimer) window.clearTimeout(paperFilterTimer);
   paperFilterTimer = window.setTimeout(() => {
     paperFilterTimer = null;
@@ -797,21 +854,16 @@ function renderFailure(error, retry) {
 async function loadLiterature() {
   renderLoading('正在整理文献与项目…');
   try {
-    let restored = false;
-    try {
-      const raw = safeStorage.sessionGet('hana-return-literature');
-      if (raw) {
-        safeStorage.sessionRemove('hana-return-literature');
-        const saved = JSON.parse(raw);
-        if (saved.query !== undefined) state.query = String(saved.query);
-        if (saved.activeTopic) state.activeTopic = String(saved.activeTopic);
-        if (saved.activeVenue) state.activeVenue = String(saved.activeVenue);
-        if (saved.activeReadStatus) state.activeReadStatus = String(saved.activeReadStatus);
-        if (saved.activeMethodology) state.activeMethodology = String(saved.activeMethodology);
-        restored = Boolean(saved.scrollY);
-        window.__hanaReturnScrollY = saved.scrollY || 0;
-      }
-    } catch { /* 忽略恢复失败 */ }
+    safeStorage.sessionRemove('hana-return-literature');
+    const destination = safeStorage.sessionGet('hana-library-destination');
+    if (destination) {
+      safeStorage.sessionRemove('hana-library-destination');
+      for (const [key, , empty] of activeConditions()) state[key] = empty;
+      state.favoriteOnly = destination === 'favorite';
+      state.localPdfOnly = destination === 'pdf';
+      if (destination === 'reading') state.activeReadStatus = 'reading';
+      state.searchScope = destination === 'web' ? 'web' : 'library';
+    }
     const [projectData, paperData, collectionData, searchData] = await Promise.all([
       api('/projects'),
       api(paperPagePath(1)),
@@ -827,12 +879,6 @@ async function loadLiterature() {
     state.savedSearches = searchData.searches || [];
     ensureSelectedProject();
     renderLiterature();
-    if (restored && window.__hanaReturnScrollY) {
-      window.setTimeout(() => {
-        window.scrollTo(0, window.__hanaReturnScrollY);
-        window.__hanaReturnScrollY = 0;
-      }, 60);
-    }
   } catch (error) {
     clearLoadingSlowTimer();
     renderFailure(error, loadLiterature);
@@ -841,9 +887,15 @@ async function loadLiterature() {
 
 // 离开文献中心时保存筛选与滚动状态（供阅读器返回时恢复）
 function persistLiteratureState() {
+  if (workspace !== 'literature') return;
   try {
     safeStorage.sessionSet('hana-literature-state', JSON.stringify({
       query: state.query || '',
+      favoriteOnly: state.favoriteOnly,
+      localPdfOnly: state.localPdfOnly,
+      paperOrder: state.paperOrder,
+      activeCollection: state.activeCollection,
+      activeCustomTag: state.activeCustomTag,
       activeTopic: state.activeTopic || '',
       activeVenue: state.activeVenue || '',
       activeReadStatus: state.activeReadStatus || '',
@@ -866,50 +918,245 @@ function ensureSelectedProject() {
 // ── 管理菜单外点关闭（document 级只绑定一次，引用随每次渲染更新） ──
 // 旧实现把监听绑定在 renderLiterature 内部，每次重渲染都会再叠一个捕获级监听且永不移除。
 let manageMenuRef = null;
+document.addEventListener('pointerdown', event => {
+  const open = document.querySelector('.paper-more[open]');
+  if (open && !open.contains(event.target)) open.open = false;
+});
+// 先在文档层消费 Esc，避免宿主窗口同步关闭整个工作区。
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || event.isComposing) return;
+  if (event.defaultPrevented) { event.stopPropagation(); return; }
+  if (document.querySelector('.modal-layer')) closeModalLayer();
+  else if (document.querySelector('#project-composer:not([hidden])')) closeProjectComposer();
+  else if (document.querySelector('#project-drawer:not([hidden])')) closeProjectDrawer();
+  else if (!document.querySelector('.paper-more[open]')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const open = document.querySelector('.paper-more[open]');
+  if (open) {
+    open.open = false;
+    open.querySelector('summary').focus();
+  }
+});
 document.addEventListener('click', event => {
   const active = manageMenuRef;
   if (!active || active.pop.hidden) return;
   if (!active.pop.contains(event.target) && !active.toggle.contains(event.target)) active.close(false);
 }, true);
 
+
+const libraryViews = [
+  ['all', '全部文献', 'library'], ['favorite', '我的收藏', 'bookmark'], ['pdf', '本地 PDF', 'file'],
+  ['unread', '未读', 'circle'], ['reading', '在读', 'book'], ['read', '已读', 'check'],
+];
+
+function deskIcon(name) {
+  const paths = {
+    library: 'M4 4v16M9 4v16M14 5l5 14',
+    bookmark: 'M6 4h12v16l-6-4-6 4z',
+    file: 'M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4',
+    circle: 'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
+    book: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+    check: 'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M8 12l3 3 5-6',
+    globe: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3q-8 9 0 18 8-9 0-18',
+    sort: 'M3 6h12M3 11h9M3 16h6M18 6v13m-3-3 3 3 3-3',
+    filter: 'M3 6h4m4 0h10M3 17h10m4 0h4M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+    tools: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17h6M17 14v6',
+    folder: 'M3 5h7l2 3h9v11H3z',
+    grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+    list: 'M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13',
+    chart: 'M4 20V10h3v10zM11 20V3h3v17zM18 20V7h3v13z',
+    time: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 3',
+    note: 'M14 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-8M18 2l4 4-10 10-5 1 1-5z',
+    atom: 'M22 12a10 4 0 1 1-20 0 10 4 0 1 1 20 0M17 3.34a10 4 -60 1 1-10 17.32 10 4 -60 1 1 10-17.32M7 3.34a10 4 60 1 1 10 17.32 10 4 60 1 1-10-17.32M12 12h.01',
+    dna: 'M6 2c0 10 12 10 12 20M18 2c0 10-12 10-12 20M7 5h10M9 8h6M7 19h10M9 16h6',
+    scope: 'M12 3l5 2-4 10-5-2zM14 2l2 1M10 14l-1 2M4 17h9M5 21h15M16 9a6 6 0 0 1-1 12',
+    brain: 'M12 5C11 1 5 2 6 7 2 7 2 12 4 13c-3 4 2 7 3 6 1 4 5 2 5 0V5c1-4 7-3 6 2 4 0 4 5 2 6 3 4-2 7-3 6-1 4-5 2-5 0M6 7l2 2M18 7l-2 2M7 19l1-3M17 19l-1-3M12 14l-3-2M12 11l2-1',
+    layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+    arrow: 'M5 12h14m-6-6 6 6-6 6',
+  };
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
+}
+
+function activeConditions() {
+  return [
+    ['query', state.query, ''],
+    ['favoriteOnly', '我的收藏', false],
+    ['localPdfOnly', '本地 PDF', false],
+    ['activeReadStatus', READ_STATUS_LABEL[state.activeReadStatus] || state.activeReadStatus, '全部'],
+    ['activeTopic', state.activeTopic, '全部'],
+    ['activeVenue', state.activeVenue, '全部'],
+    ['activeCollection', state.collections.find(c => c.id === state.activeCollection)?.title || state.activeCollection, '全部'],
+    ['activeMethodology', state.activeMethodology, '全部'],
+    ['activeCustomTag', state.activeCustomTag, null],
+  ].filter(([key, , empty]) => state[key] !== empty);
+}
+
+function syncLibraryControls() {
+  const view = document.querySelector('.native-literature-view');
+  if (!view) return;
+  const web = state.searchScope === 'web';
+  view.querySelector('#discovery-panel').hidden = !web;
+  document.querySelector('.native-page-head h1').textContent = web ? '学术检索' : '文献中心';
+  view.querySelector('#library-panel').hidden = web;
+  view.querySelectorAll('.search-modes [data-scope]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.scope === state.searchScope)));
+  const facets = state.paperFacets;
+  const counts = state.paperServerPaged ? { ...facets.counts, favorite: facets.favoriteCount } : libraryCounts(state.papers);
+  counts.all = state.paperServerPaged ? facets.libraryTotal : state.papers.length;
+  const conditions = activeConditions();
+  const views = { all: !conditions.length, favorite: state.favoriteOnly, pdf: state.localPdfOnly, [state.activeReadStatus]: true };
+  view.querySelectorAll('[data-view]').forEach(el => {
+    el.setAttribute('aria-pressed', String(!web && !!views[el.dataset.view]));
+    el.querySelector('b').textContent = counts[el.dataset.view] ?? '';
+  });
+  view.querySelectorAll('[data-set-collection]').forEach(el => el.setAttribute('aria-pressed', String(!web && el.dataset.setCollection === state.activeCollection)));
+  const summary = view.querySelector('.reading-summary');
+  const percent = counts.all ? Math.round(100 * counts.read / counts.all) : 0;
+  summary.innerHTML = counts.read == null || !counts.all ? '' : `<span>全库已读 <strong>${percent}%</strong></span><progress max="${counts.all}" value="${counts.read}" aria-label="全库已读"></progress>`;
+  view.querySelector('#toggle-filters b').textContent = conditions.length || '';
+  const strip = view.querySelector('.library-conditions');
+  strip.innerHTML = conditions.map(([key, label]) => `<button data-clear-condition="${key}" aria-label="取消筛选：${escapeAttr(label)}"><span>${escapeHtml(label)}</span> ×</button>`).join('')
+    + (conditions.length ? '<button data-clear-filters>全部清除</button>' : '');
+  view.querySelector('#collection-filter').value = state.activeCollection;
+  for (const [selector, field, key] of [
+    ['#topics button', 'topic', 'activeTopic'], ['#methodologies button', 'methodologyFilter', 'activeMethodology'],
+    ['[data-custom-tag]', 'customTag', 'activeCustomTag'], ['[data-journal-venue]', 'journalVenue', 'activeVenue'],
+  ]) {
+    view.querySelectorAll(selector).forEach(el => {
+      const active = el.dataset[field] === state[key];
+      el.classList.toggle('active', active);
+      el.setAttribute('aria-pressed', String(active));
+    });
+  }
+  const venue = view.querySelector('.journal-active-venue');
+  if (venue) venue.textContent = state.activeVenue === '全部' ? '全部期刊' : state.activeVenue;
+  view.querySelector('.paper-grid').setAttribute('aria-busy', String(state.paperLoading));
+}
+
+function bindLibraryControls() {
+  const view = document.querySelector('.native-literature-view');
+  bindDiscovery(view.querySelector('#discovery-panel'));
+  view.querySelector('#live-search').addEventListener('input', e => { state.searchDraft = e.target.value; });
+  view.querySelector('#paper-order').addEventListener('change', e => {
+    state.paperOrder = e.target.value;
+    applyPaperFilters();
+  });
+  view.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    const { scope, view: choice, setCollection, clearCondition } = button.dataset;
+    if (button.hasAttribute('data-return-library')) {
+      view.querySelector('[data-scope="library"]').click();
+      return;
+    }
+    if (scope || button.hasAttribute('data-new-query')) {
+      if (button.hasAttribute('data-new-query') && state.searchBusy) return;
+      if (button.hasAttribute('data-new-query')) {
+        state.searchScope = 'web';
+        state.searchDraft = state.searchQuery = '';
+        state.searchAI = state.searchAIError = null;
+        state.searchResults = [];
+        state.searchFailed = [];
+        renderLiterature();
+        document.querySelector('#live-search').focus();
+        return;
+      }
+      state.searchScope = scope;
+      syncLibraryControls();
+      view.querySelector(scope === 'web' ? '#live-search' : '#paper-search').focus();
+      return;
+    }
+    if (choice === 'all' || button.hasAttribute('data-clear-filters') || clearCondition) {
+      for (const [key, , empty] of activeConditions()) {
+        if (!clearCondition || key === clearCondition) state[key] = empty;
+      }
+      view.querySelector('#paper-search').value = state.query;
+    } else if (choice === 'favorite') state.favoriteOnly = !state.favoriteOnly;
+    else if (choice === 'pdf') state.localPdfOnly = !state.localPdfOnly;
+    else if (choice) state.activeReadStatus = choice === state.activeReadStatus ? '全部' : choice;
+    else if (setCollection) state.activeCollection = state.activeCollection === setCollection ? '全部' : setCollection;
+    else return;
+    state.searchScope = 'library';
+    applyPaperFilters();
+    if (clearCondition || button.hasAttribute('data-clear-filters')) view.querySelector('#paper-search').focus();
+    if (choice || setCollection) view.scrollIntoView?.({ block: 'start' });
+  });
+}
+
+function paperPreview(paper) {
+  const authors = Array.isArray(paper.authors) ? paper.authors.join(', ') : paper.authors;
+  const byline = [authors, paper.topic].filter(Boolean).join(' · ');
+  return `<details class="paper-preview">
+    <summary title="展开或收起摘要与题录"><h3>${escapeHtml(paper.title)}</h3></summary>
+    <div class="paper-abstract">
+      ${authors ? `<p><b>作者</b> ${escapeHtml(authors)}</p>` : ''}
+      <p><b>摘要</b> ${escapeHtml(paper.abstract || '当前题录暂无摘要。')}</p>
+      ${paper.doi ? `<a href="https://doi.org/${escapeAttr(encodeURI(paper.doi))}" target="_blank" rel="noopener noreferrer">DOI · ${escapeHtml(paper.doi)} ↗</a>` : ''}
+    </div>
+  </details>
+  <p class="paper-byline"><span class="paper-authors">${escapeHtml(byline)}</span></p>`;
+}
+
 function renderLiterature(message = '') {
+  if (workspace !== 'literature') return;
   const projectOptions = state.projects.map(project => `<option value="${escapeAttr(project.id)}" ${project.id === state.selectedProjectId ? 'selected' : ''}>${escapeHtml(project.title)}</option>`).join('');
   const topics = state.paperServerPaged ? (state.paperFacets.topics || []) : [...new Set(state.papers.map(paper => paper.topic).filter(Boolean))];
-  const activeFilterCount = [
-    state.activeTopic !== '全部', state.activeVenue !== '全部', state.activeReadStatus !== '全部',
-    state.activeCollection !== '全部', state.activeMethodology !== '全部', Boolean(state.activeCustomTag),
-  ].filter(Boolean).length;
   const customTagRow = state.customTags.length
     ? `<div class="topic-row custom-tag-row" id="custom-topics">${state.customTags.map(tag => `<button class="chip custom-chip ${state.activeCustomTag === tag ? 'active' : ''}" data-custom-tag="${escapeAttr(tag)}" title="按关键词筛选「${escapeAttr(tag)}」"># ${escapeHtml(tag)}<i class="chip-remove" data-remove-tag="${escapeAttr(tag)}" title="删除标签">×</i></button>`).join('')}</div>`
     : '';
-  root.innerHTML = shell('文献中心', '聚焦发现，把文献变成证据。', '搜索、筛选并导入项目；其余工具按需展开。', `
+  root.innerHTML = shell('LIBRARY', '文献中心', `
     <section class="native-literature-view">
-    <div class="search-desk research-command"><label class="search-field">${searchIcon}<input id="live-search" value="${escapeAttr(state.searchQuery)}" placeholder="检索 OpenAlex、Crossref、arXiv 与 PubMed"></label><button class="button primary" id="run-search" ${state.searchBusy ? 'disabled aria-busy="true"' : ''}>${state.searchBusy ? '检索中…' : '检索'}</button></div>
-    <div class="literature-utility-row">
-      <label class="search-field library-search">${searchIcon}<input id="paper-search" value="${escapeAttr(state.query)}" placeholder="筛选当前文献库"></label>
-      <button class="button quiet-button" id="fulltext-search" title="在全部 PDF 原文中检索（本地索引，不外发）">全文检索</button>
-      <label class="compact-select" title="PDF 导入的目标项目"><span>导入到</span><select id="target-project" ${state.projects.length ? '' : 'disabled'}>${projectOptions || '<option>请先创建项目</option>'}</select></label>
-      <button class="button filter-toggle ${state.filtersOpen ? 'active' : ''}" id="toggle-filters" aria-expanded="${state.filtersOpen}">筛选${activeFilterCount ? `<b>${activeFilterCount}</b>` : ''}</button>
-      <button class="button quiet-button" id="save-search" title="保存当前全网检索">保存检索</button>
-      <button class="button quiet-button" id="saved-searches">已保存${state.savedSearches.length ? ` <b>${state.savedSearches.length}</b>` : ''}</button>
-    </div>
-    <div id="search-results">${renderSearchResults()}</div>
-    <div class="journal-bar" id="journal-bar"><span class="journal-bar-hint">期刊更新 · 正在读取期刊源状态…</span></div>
-    <div class="notice ${message ? 'visible' : ''}" id="notice" role="status" aria-live="polite">${escapeHtml(message)}</div>
-    <section class="filter-panel" id="filter-panel" ${state.filtersOpen ? '' : 'hidden'} aria-label="文献筛选">
-      <div class="filter-panel-head"><strong>精细筛选</strong><label class="project-picker collection-picker"><select id="collection-filter"><option value="全部">全部收藏集</option>${state.collections.map(collection => `<option value="${escapeAttr(collection.id)}" ${state.activeCollection === collection.id ? 'selected' : ''}>${escapeHtml(collection.title)}（${collection.paperCount}）</option>`).join('')}</select></label><button class="button quiet-button" id="custom-topic">+自定义标签</button></div>
+      <aside class="library-rail" aria-label="文献视图">
+        <button class="button primary new-query" data-new-query ${state.searchBusy ? 'disabled' : ''}>＋ 新建检索</button>
+        <h2>我的文献</h2>
+        <div class="rail-buttons">
+          ${libraryViews.map(([key, label, icon]) => `<button type="button" data-view="${key}">${deskIcon(icon)}${label}<b></b></button>`).join('')}
+        </div>
+        <div class="reading-summary"></div>
+        ${state.collections.length ? `<h2>收藏集</h2><div class="rail-buttons rail-collections">${state.collections.map(item => `<button data-set-collection="${escapeAttr(item.id)}">${deskIcon('folder')}<span>${escapeHtml(item.title)}</span><b>${Number(item.paperCount || 0)}</b></button>`).join('')}</div>` : ''}
+      </aside>
+      <div class="library-main">
+        <div class="search-modes" role="group" aria-label="检索范围">
+          <button data-scope="library">${deskIcon('library')}库内查找</button>
+          <button data-scope="web">${deskIcon('globe')}学术检索</button>
+          <button id="fulltext-search" title="在已索引的本地 PDF 原文中检索">${pdfIcon}PDF 全文</button>
+          <label class="compact-select" title="导入 PDF 的目标项目"><span>导入到</span><select id="target-project" ${state.projects.length ? '' : 'disabled'}>${projectOptions || '<option>请先创建项目</option>'}</select></label>
+        </div>
+        <div id="discovery-panel">
+          <div class="desk-query"><label>${searchIcon}<input id="live-search" aria-label="学术检索" value="${escapeAttr(state.searchDraft ?? state.searchQuery)}" placeholder="检索 OpenAlex、Crossref、arXiv 与 PubMed"></label><button class="button primary" id="run-search" ${state.searchBusy ? 'disabled aria-busy="true"' : ''}>${state.searchBusy ? '检索中…' : '检索'}</button></div>
+          <div class="discovery-tools"><div class="search-filters">
+            <select data-years aria-label="发表时间"><option value="0">全部年份</option><option value="3">近 3 年</option><option value="5">近 5 年</option><option value="10">近 10 年</option></select>
+            <select data-order aria-label="检索排序"><option value="default">默认排序</option><option value="year">最新发表</option><option value="citedByCount">被引次数</option></select>
+            <label><input type="checkbox" data-pdf-only>仅含 PDF 链接</label>
+          </div><button class="button" id="save-search">保存检索</button><button class="button" id="saved-searches">已保存的检索${state.savedSearches.length ? ' · ' + state.savedSearches.length : ''}</button></div>
+          <div id="search-results" aria-live="polite">${renderSearchResults()}</div>
+        </div>
+        <div id="library-panel">
+          <div class="desk-query">
+            <label>${searchIcon}<input type="search" id="paper-search" aria-label="库内查找" value="${escapeAttr(state.query)}" placeholder="搜索标题、作者、期刊、摘要或 DOI"></label>
+            <button class="button filter-toggle ${state.filtersOpen ? 'active' : ''}" id="toggle-filters" aria-expanded="${state.filtersOpen}" aria-controls="filter-panel">${deskIcon('filter')}筛选<b></b></button>
+          </div>
+          <div class="journal-bar" id="journal-bar"><span class="journal-bar-hint">正在读取期刊更新…</span></div>
+          <section class="filter-panel" id="filter-panel" ${state.filtersOpen ? '' : 'hidden'} aria-label="文献筛选">
+      <div class="filter-panel-head"><strong>精细筛选</strong><label class="project-picker collection-picker"><select id="collection-filter" aria-label="收藏集"><option value="全部">全部收藏集</option>${state.collections.map(collection => `<option value="${escapeAttr(collection.id)}" ${state.activeCollection === collection.id ? 'selected' : ''}>${escapeHtml(collection.title)}（${collection.paperCount}）</option>`).join('')}</select></label><button class="button quiet-button" id="custom-topic">+自定义标签</button></div>
       <div class="topic-row" id="topics"><button class="chip ${state.activeTopic === '全部' ? 'active' : ''}" data-topic="全部">全部主题</button>${topics.map(topic => `<button class="chip ${state.activeTopic === topic ? 'active' : ''}" data-topic="${escapeAttr(topic)}">${escapeHtml(topic)}</button>`).join('')}</div>
-      <div class="topic-row status-row" id="read-statuses"><button class="chip ${state.activeReadStatus === '全部' ? 'active' : ''}" data-read-status-filter="全部">全部状态</button>${[['unread', '未读'], ['reading', '在读'], ['read', '已读']].map(([value, label]) => `<button class="chip ${state.activeReadStatus === value ? 'active' : ''}" data-read-status-filter="${value}">${label}</button>`).join('')}</div>
       <div class="topic-row methodology-row" id="methodologies"><button class="chip ${state.activeMethodology === '全部' ? 'active' : ''}" data-methodology-filter="全部">全部方法</button>${METHODOLOGY_PRESETS.map(tag => `<button class="chip ${state.activeMethodology === tag ? 'active' : ''}" data-methodology-filter="${escapeAttr(tag)}">${escapeHtml(tag)}</button>`).join('')}</div>
       ${customTagRow}
     </section>
-    <div class="section-heading"><h2>开放获取文献</h2><span id="paper-count"></span></div>
-    <section class="paper-grid">${paperGridMarkup()}</section>
-    <div class="paper-load-more" id="paper-load-more"></div>
+          <div class="library-conditions"></div>
+          <div class="results-top">
+            <h2>文献列表</h2><span id="paper-count" role="status"></span>
+            <label>${deskIcon('sort')}<select id="paper-order" aria-label="文献排序">${libraryOrders.map(([key, label]) => `<option value="${key}" ${key === state.paperOrder ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+          </div>
+          <section class="paper-grid">${paperGridMarkup()}</section>
+          <div class="paper-load-more" id="paper-load-more"></div>
+        </div>
+        <div class="notice ${message ? 'visible' : ''}" id="notice" role="status" aria-live="polite">${escapeHtml(message)}</div>
+      </div>
     </section>
   `, `
     <span class="menu-anchor">
-      <button class="button quiet-button" id="manage-menu" title="文献中心更多操作" aria-haspopup="menu" aria-expanded="false">更多 ···</button>
+      <button class="button quiet-button" id="manage-menu" title="文献中心更多操作" aria-haspopup="menu" aria-expanded="false">${deskIcon('tools')}文献工具</button>
       <div class="menu-pop" id="manage-menu-pop" role="menu" hidden>
         <button type="button" id="agent-literature" role="menuitem" title="把当前文献库与筛选上下文加入 Agent 输入框">◆ 交给 Agent</button>
         <button type="button" id="duplicate-review" role="menuitem" title="检查 DOI 与题录信息相似的重复文献">◎ 重复文献检查</button>
@@ -921,8 +1168,9 @@ function renderLiterature(message = '') {
     </span>
   `);
 
+  bindLibraryControls();
   document.querySelector('#paper-search').addEventListener('input', event => {
-    state.query = event.target.value.trim().toLowerCase();
+    state.query = event.target.value.trim();
     applyPaperFilters();
   });
   document.querySelector('#fulltext-search')?.addEventListener('click', renderFulltextSearchModal);
@@ -935,7 +1183,7 @@ function renderLiterature(message = '') {
   });
   document.querySelector('#run-search')?.addEventListener('click', event => runSearch(event.currentTarget));
   document.querySelector('#live-search')?.addEventListener('keydown', event => {
-    if (event.key === 'Enter') runSearch(document.querySelector('#run-search'));
+    if (!event.isComposing && event.key === 'Enter') runSearch(document.querySelector('#run-search'));
   });
   // P2 增强：保存的检索
   document.querySelector('#save-search')?.addEventListener('click', renderSaveSearchModal);
@@ -959,13 +1207,6 @@ function renderLiterature(message = '') {
     document.querySelectorAll('[data-topic]').forEach(item => item.classList.toggle('active', item === chip));
     applyPaperFilters();
   });
-  document.querySelector('#read-statuses')?.addEventListener('click', event => {
-    const chip = event.target.closest('[data-read-status-filter]');
-    if (!chip) return;
-    state.activeReadStatus = chip.dataset.readStatusFilter;
-    document.querySelectorAll('[data-read-status-filter]').forEach(item => item.classList.toggle('active', item === chip));
-    applyPaperFilters();
-  });
   // P2 增强：方法学标注筛选
   document.querySelector('#methodologies')?.addEventListener('click', event => {
     const chip = event.target.closest('[data-methodology-filter]');
@@ -982,6 +1223,7 @@ function renderLiterature(message = '') {
       if (state.activeCustomTag === tag) state.activeCustomTag = null;
       safeStorage.set('hana-research-custom-tags', JSON.stringify(state.customTags));
       renderLiterature(`已删除自定义主题「${tag}」。`);
+      applyPaperFilters();
       return;
     }
     const chip = event.target.closest('[data-custom-tag]');
@@ -1776,29 +2018,14 @@ async function renderTranslateSettings() {
   });
 }
 
-function paperSearchHaystack(paper) {
-  return `${paper.title || ''} ${paper.authors || ''} ${paper.topic || ''} ${paper.venue || ''} ${paper.abstract || ''}`.toLowerCase();
-}
-
 function filteredLibraryPapers() {
-  if (state.paperServerPaged) return state.papers;
-  return state.papers.filter(paper => {
-    const topicMatch = state.activeTopic === '全部' || paper.topic === state.activeTopic;
-    const venueMatch = state.activeVenue === '全部' || paper.venue === state.activeVenue;
-    const readMatch = state.activeReadStatus === '全部' || (paper.readStatus || 'unread') === state.activeReadStatus;
-    const collectionMatch = state.activeCollection === '全部' || (paper.collectionIds || []).includes(state.activeCollection);
-    const haystack = paperSearchHaystack(paper);
-    const tagMatch = !state.activeCustomTag || haystack.includes(state.activeCustomTag.toLowerCase());
-    const methodMatch = state.activeMethodology === '全部' || (paper.methodology || []).includes(state.activeMethodology);
-    const queryMatch = !state.query || haystack.includes(state.query);
-    return topicMatch && venueMatch && readMatch && collectionMatch && tagMatch && methodMatch && queryMatch;
-  });
+  return state.paperServerPaged ? state.papers : selectPapers(state.papers, paperParams());
 }
 
 function emptyPaperGridMarkup(filtered) {
   const libraryTotal = state.paperServerPaged ? Number(state.paperFacets.libraryTotal || 0) : state.papers.length;
   const filteredOut = libraryTotal > 0 && filtered.length === 0;
-  return `<div class="state-card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg><h3>${filteredOut ? '没有符合条件的文献' : '文献库还是空的'}</h3><p>${filteredOut ? '尝试清除关键词或减少筛选条件。' : '在上方「学术检索」输入关键词检索全网学术资源，或等待订阅期刊同步。'}</p></div>`;
+  return `<div class="state-card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg><h3>${filteredOut ? '没有符合条件的文献' : '文献库还是空的'}</h3><p>${filteredOut ? '尝试清除关键词或减少筛选条件。' : '从学术检索收藏第一篇文献，或订阅期刊获取更新。'}</p><button class="button primary" ${filteredOut ? 'data-clear-filters' : 'data-scope="web"'}>${filteredOut ? '清除全部条件' : '去检索文献'}</button></div>`;
 }
 
 function paperGridMarkup() {
@@ -1808,26 +2035,13 @@ function paperGridMarkup() {
   return filtered.slice(0, state.paperRenderLimit).map((paper, index) => paperCard(paper, index)).join('');
 }
 
-function countFilterDescription() {
-  const parts = [];
-  if (state.activeTopic !== '全部') parts.push(`主题「${state.activeTopic}」`);
-  if (state.activeVenue !== '全部') parts.push(`期刊「${state.activeVenue}」`);
-  if (state.activeReadStatus !== '全部') parts.push(`状态「${state.activeReadStatus}」`);
-  if (state.activeCollection !== '全部') {
-    const collection = state.collections.find(item => item.id === state.activeCollection);
-    parts.push(`收藏集「${collection?.title || state.activeCollection}」`);
-  }
-  if (state.activeMethodology !== '全部') parts.push(`方法学「${state.activeMethodology}」`);
-  if (state.activeCustomTag) parts.push(`标签「${state.activeCustomTag}」`);
-  return parts.length ? ` · 筛选：${parts.join(' / ')}` : '';
-}
-
 function syncPaperCountAndPager() {
   const filtered = filteredLibraryPapers();
   const total = state.paperServerPaged ? Number(state.paperPagination.total || 0) : filtered.length;
   const shown = state.paperServerPaged ? state.papers.length : Math.min(filtered.length, state.paperRenderLimit);
   const count = document.querySelector('#paper-count');
-  if (count) count.textContent = `${total} 篇${shown < total ? ` · 已显示 ${shown}` : ''}${countFilterDescription()}`;
+  if (count) count.textContent = `${total} 篇${shown < total ? ` · 已显示 ${shown}` : ''}`;
+  syncLibraryControls();
   const pager = document.querySelector('#paper-load-more');
   if (!pager) return;
   if (state.paperServerPaged && state.paperPagination.hasMore) {
@@ -1854,6 +2068,9 @@ function renderPaperGrid() {
 }
 
 function bindPaperCardActions(scope = document) {
+  scope.querySelectorAll('[data-read-local]').forEach(button => button.addEventListener('click', () => {
+    openPdfReader(button.dataset.readLocal, button.dataset.attachment, 'literature-center');
+  }));
   scope.querySelectorAll('[data-favorite]').forEach(button => button.addEventListener('click', () => toggleFavorite(button.dataset.favorite, button)));
   scope.querySelectorAll('[data-agent-paper]').forEach(button => button.addEventListener('click', () => {
     const paper = state.papers.find(item => item.id === button.dataset.agentPaper);
@@ -1875,6 +2092,15 @@ function bindPaperCardActions(scope = document) {
     details.addEventListener('toggle', () => {
       if (!details.open) return;
       document.querySelectorAll('.paper-more[open]').forEach(other => { if (other !== details) other.open = false; });
+      const menu = details.querySelector('.paper-more-menu');
+      const rect = details.querySelector('summary').getBoundingClientRect();
+      const above = rect.top - 70;
+      const below = window.innerHeight - rect.bottom - 14;
+      const up = below < menu.scrollHeight && above > below;
+      menu.style.maxHeight = Math.max(80, up ? above : below) + 'px';
+      menu.style.top = up ? 'auto' : 'calc(100% + 6px)';
+      menu.style.bottom = up ? 'calc(100% + 6px)' : 'auto';
+      menu.style.right = Math.min(0, rect.right - menu.offsetWidth - 10) + 'px';
     });
     details.querySelector('.paper-more-menu')?.addEventListener('click', event => {
       if (event.target.closest('button, a')) details.open = false;
@@ -1882,14 +2108,23 @@ function bindPaperCardActions(scope = document) {
   });
 }
 
+function libraryReaderProject(paper) {
+  if (!paper.attachmentId) return null;
+  const ids = paper.importedProjectIds || [];
+  return ids.includes(state.selectedProjectId) ? state.selectedProjectId : state.projects.find(p => ids.includes(p.id))?.id;
+}
+
 function paperCard(paper, index) {
-  const imported = paper.importedProjectIds.includes(state.selectedProjectId);
+  const imported = paper.attachmentId && paper.importedProjectIds?.includes(state.selectedProjectId);
   const busy = state.busyPaperId === paper.id;
   const canDownload = paper.canDownload !== undefined
     ? paper.canDownload
     : Boolean(paper.pdfUrl || paper.doi);
-  const importLabel = busy ? '正在解析并下载…' : imported ? '已在目标项目中' : '下载并导入';
-  const sourceBadge = paper.pdfUrl ? '<span class="oa-badge">OPEN PDF</span>' : '<span class="source-pending">查找开放 PDF</span>';
+  const importLabel = busy ? '正在解析并下载…' : imported ? '已在目标项目中' : paper.attachmentId ? '导入项目' : '下载并导入';
+  const readerProject = libraryReaderProject(paper);
+  const sourceBadge = paper.attachmentId ? '<span class="oa-badge">本地 PDF</span>'
+    : paper.pdfUrl ? '<span class="oa-badge">开放链接</span>' : '<span class="source-pending">仅题录</span>';
+  const readerButton = readerProject ? `<button class="pdf-import-button read-local" data-read-local="${escapeAttr(readerProject)}" data-attachment="${escapeAttr(paper.attachmentId)}">${deskIcon('book')}打开 PDF</button>` : '';
   // P1 增强：阅读状态 / 优先级徽标
   const statusBadge = paper.readStatus === 'reading'
     ? '<span class="paper-status reading" data-paper-status-badge>在读</span>'
@@ -1910,13 +2145,14 @@ function paperCard(paper, index) {
     <span class="paper-index">${String(index + 1).padStart(2, '0')}</span>
     <div class="paper-body">
       <div class="paper-meta"><span>${escapeHtml(paper.venue)}</span><span>·</span><span>${escapeHtml(paper.year || '')}</span>${sourceBadge}${citedBadge}${statusBadge}${priorityBadge}${methodBadges}</div>
-      <h3>${escapeHtml(paper.title)}</h3>
+      ${paperPreview(paper)}
     </div>
-    <footer class="paper-actions"><span class="paper-authors">${escapeHtml(paper.authors)} · ${escapeHtml(paper.topic)}</span><div class="paper-buttons">
-      ${canDownload ? `<button class="pdf-import-button ${imported ? 'imported' : ''}" data-import-pdf="${escapeAttr(paper.id)}" ${busy || imported || !state.selectedProjectId ? 'disabled' : ''} title="自动查找开放获取版本并下载">${pdfIcon}<span data-action-label>${importLabel}</span></button>` : ''}
+    <footer class="paper-actions"><div class="paper-buttons">
+      ${readerButton}
+      ${(canDownload || paper.attachmentId) && !(readerProject && imported) ? `<button class="pdf-import-button ${imported ? 'imported' : ''}" data-import-pdf="${escapeAttr(paper.id)}" ${busy || imported || !state.selectedProjectId ? 'disabled' : ''} title="自动查找开放获取版本并下载">${pdfIcon}<span data-action-label>${importLabel}</span></button>` : ''}
       <button class="chip-small" data-toggle-read="${escapeAttr(paper.id)}" data-read-status="${escapeAttr(paper.readStatus || 'unread')}" title="切换阅读状态（未读/在读/已读）">${paper.readStatus === 'read' ? '已读' : paper.readStatus === 'reading' ? '在读' : '未读'}</button>
       <button class="save-button ${paper.favorite ? 'saved' : ''}" data-favorite="${escapeAttr(paper.id)}" aria-label="${paper.favorite ? '取消收藏' : '收藏文献'}">${bookmarkIcon}</button>
-      <details class="paper-more"><summary aria-label="更多文献操作">更多</summary><div class="paper-more-menu">
+      <details class="paper-more"><summary aria-label="更多文献操作" title="更多文献操作"></summary><div class="paper-more-menu">
         <button data-priority="${escapeAttr(paper.id)}"><span>优先级</span><b>${priorityLabel[paper.priority] || priorityLabel['']}</b></button>
         <button data-methodology-edit="${escapeAttr(paper.id)}"><span>方法学标注</span><b>${paper.methodology?.length || 0}</b></button>
         <button data-related-paper="${escapeAttr(paper.id)}">查找相关文献</button>
@@ -1943,7 +2179,7 @@ function setPaperBadge(meta, selector, className, text) {
 }
 
 /** 只更新一张文献卡，避免高频状态操作重建整个页面与全部事件监听。 */
-function updatePaperCard(paper) {
+function updatePaperCard(paper, pending = false) {
   const card = document.querySelector(`[data-paper-card][data-paper-id="${cssEscape(paper.id)}"]`);
   if (!card) return;
   const meta = card.querySelector('.paper-meta');
@@ -1987,18 +2223,15 @@ function updatePaperCard(paper) {
   favoriteButton?.classList.toggle('saved', Boolean(paper.favorite));
   favoriteButton?.setAttribute('aria-label', paper.favorite ? '取消收藏' : '收藏文献');
   const importButton = card.querySelector('[data-import-pdf]');
-  const imported = (paper.importedProjectIds || []).includes(state.selectedProjectId);
+  const imported = paper.attachmentId && (paper.importedProjectIds || []).includes(state.selectedProjectId);
   if (importButton) {
     importButton.classList.toggle('imported', imported);
     importButton.disabled = imported || !state.selectedProjectId;
     const label = importButton.querySelector('[data-action-label]');
-    if (label && !importButton.classList.contains('action-busy')) label.textContent = imported ? '已在目标项目中' : '下载并导入';
+    if (label && !importButton.classList.contains('action-busy')) label.textContent = imported ? '已在目标项目中' : paper.attachmentId ? '导入项目' : '下载并导入';
   }
-  const filteredViewActive = Boolean(
-    state.query || state.activeCustomTag || state.activeTopic !== '全部' || state.activeVenue !== '全部'
-    || state.activeReadStatus !== '全部' || state.activeCollection !== '全部' || state.activeMethodology !== '全部'
-  );
-  if (filteredViewActive) applyPaperFilters({ reset: false });
+  const filteredViewActive = activeConditions().length > 0 || state.paperOrder === 'priority';
+  if (filteredViewActive && !pending) applyPaperFilters({ reset: false });
   else syncPaperCountAndPager();
 }
 
@@ -2261,35 +2494,95 @@ async function renderDuplicateReviewModal() {
   }
 }
 
-function renderSearchResults() {
-  if (!state.searchQuery && !state.searchResults.length) {
-    return '';
+
+const discoverySources = [['OpenAlex','开放学术索引','O'],['Crossref','出版物元数据','C'],['arXiv','预印本','X'],['PubMed','生物医学文献','P']];
+function discoverySource(record) {
+  const id = String(record.source || record.sourceName || '').toLowerCase();
+  return discoverySources.findIndex(([name]) => name.toLowerCase() === id);
+}
+function discoverySummary() {
+  const ai = state.searchAI;
+  const count = state.searchResults.length;
+  const pdf = state.searchResults.filter(r => r.pdfUrl).length;
+  return `<aside class="flow-ai">
+    <header>${deskIcon('atom')}<b>AI 解读</b><small>Hana Research</small></header>
+    <section><h3>${ai ? '检索综述' : '多源检索'}</h3>
+      <p class="ai-lead">${escapeHtml(ai?.summary || (state.searchBusy ? '正在检索学术数据库…' : count ? `去重后共 ${count} 篇文献，其中 ${pdf} 篇提供 PDF 链接。` : '输入研究主题、论文标题或 DOI，检索结果将按标题和 DOI 去重。'))}</p></section>
+    ${ai?.recommendations?.length ? `<section><h3>重点推荐</h3>${ai.recommendations.filter(r=>state.searchResults[r.index]).map(r => `<p><b>#${Number(r.index)+1}　${escapeHtml(state.searchResults[r.index].title)}</b><br>${escapeHtml(r.reason)}</p>`).join('')}</section>` : ''}
+    ${!ai && !state.searchBusy ? `<section><h3>AI 设置</h3><p>${escapeHtml(state.searchAIError?.message || '配置 AI 服务后，新检索可自动生成中文综述和重点阅读建议。')}</p><button class="button" data-ai-config>打开翻译与 AI 设置</button></section>` : ''}
+    <section><h3>整理文献</h3><p>点击书签将文献保存到本地。选择目标项目后，可将带 PDF 链接的结果直接导入项目。</p><button class="button primary" data-return-library>返回我的文献库 →</button></section>
+  </aside>`;
+}
+function bindDiscovery(panel) {
+  const results = panel.querySelector('#search-results');
+  const cards = [...results.querySelectorAll('[data-search-result]')];
+  const filter = panel.querySelector('.search-filters');
+  let source = -1;
+  function update() {
+    const years = Number(filter.querySelector('[data-years]').value);
+    const pdfOnly = filter.querySelector('[data-pdf-only]').checked;
+    const order = filter.querySelector('[data-order]').value;
+    let count = 0;
+    const records = state.searchResults;
+    const index = card => Number(card.dataset.searchResult);
+    const score = card => Number(records[index(card)]?.[order] ?? -1);
+    cards.sort((a,b) => (order === 'default' ? 0 : score(b) - score(a)) || index(a)-index(b));
+    for (const card of cards) {
+      const record = records[index(card)];
+      card.hidden = (source !== -1 && discoverySource(record) !== source) || (pdfOnly && !record.pdfUrl) ||
+        (years && !(Number(record.year) >= new Date().getFullYear() - years + 1));
+      if (!card.hidden) count++;
+      card.parentNode.appendChild(card);
+    }
+    results.querySelectorAll('[data-source-tile]').forEach(button => button.setAttribute('aria-pressed',String(source === Number(button.dataset.sourceTile))));
+    results.querySelector('[data-visible-count]').textContent = `${count} / ${cards.length} 篇`;
+    results.querySelector('[data-no-hits]').hidden = !cards.length || count > 0;
   }
-  if (state.searchBusy) return '<p class="search-hint">正在检索全网学术资源…</p>';
-  if (!state.searchResults.length) return '<p class="search-hint">没有找到匹配的文献。</p>';
+  function reset() {
+    source = -1;
+    filter.querySelector('[data-years]').value = '0';
+    filter.querySelector('[data-order]').value = 'default';
+    filter.querySelector('[data-pdf-only]').checked = false;
+    update();
+  }
+  results.querySelectorAll('[data-source-tile]').forEach(button => button.addEventListener('click', () => {
+    const next = Number(button.dataset.sourceTile);
+    source = source === next ? -1 : next;
+    update();
+  }));
+  filter.addEventListener('change', update);
+  results.querySelector('[data-reset-results]').addEventListener('click', reset);
+  results.querySelector('[data-ai-config]')?.addEventListener('click', renderTranslateSettings);
+  reset();
+}
+
+function sourceTiles(count) {
+  return discoverySources.map(([name,label,mark], i) => {
+    const n = state.searchResults.filter(r => discoverySource(r) === i).length;
+    const failed = state.searchFailed?.some(item => String(item.source).toLowerCase() === name.toLowerCase());
+    return `<button class="source-tile" data-source-tile="${i}" ${!n ? 'disabled' : ''} title="按来源筛选，再次点击取消"><i>${mark}</i><span><b>${name}</b><small>${label}</small></span><em>${failed ? '不可用' : count ? n+' 篇' : state.searchBusy ? '检索中' : '待检索'}</em></button>`;
+  }).join('');
+}
+
+function renderSearchResults() {
+  const count = state.searchResults.length;
   const recommended = new Set((state.searchAI?.recommendations || []).map(item => item.index));
-  const aiPanel = state.searchAI
-    ? `<section class="ai-summary-panel">${sparkIcon}<div class="ai-summary-body"><h3>AI 全网检索解读</h3>${state.searchAI.summary ? `<p class="ai-summary-text">${escapeHtml(state.searchAI.summary)}</p>` : ''}${state.searchAI.recommendations?.length ? `<ul class="ai-recommend-list">${state.searchAI.recommendations.map(item => `<li><b>#${item.index + 1}</b> ${escapeHtml(state.searchResults[item.index]?.title || '')} — ${escapeHtml(item.reason)}</li>`).join('')}</ul>` : ''}</div></section>`
-    : '';
-  const aiWarn = state.searchAIError
-    ? `<p class="search-hint search-warn">AI 解读暂不可用：${escapeHtml(state.searchAIError.message)}（已展示纯多源检索结果）</p>`
-    : (!state.searchAI
-      ? '<p class="search-hint">提示：在「翻译设置」中配置 AI Key 后，检索结果将自动获得 AI 中文综述与重点推荐。</p>'
-      : '');
   const cards = state.searchResults.map((record, index) => {
     const busy = state.busyPaperId === `search-${index}`;
-    const pdf = record.pdfUrl ? '<span class="oa-badge">OPEN PDF</span>' : '<span class="source-pending">仅元数据</span>';
+    const pdf = record.pdfUrl ? '<span class="oa-badge">开放链接</span>' : '<span class="source-pending">仅题录</span>';
     const canImport = record.pdfUrl && state.selectedProjectId;
     const importLabel = busy ? '正在保存…' : '保存并导入';
     const rec = state.searchAI?.recommendations?.find(item => item.index === index);
-    return `<article class="paper-card search-result-card ${recommended.has(index) ? 'ai-recommended' : ''}" data-search-result>
+    return `<article class="paper-card search-result-card ${recommended.has(index) ? 'ai-recommended' : ''}" data-search-result="${index}">
       <span class="paper-index">${String(index + 1).padStart(2, '0')}</span>
       ${rec ? `<span class="ai-rec-badge" title="${escapeAttr(rec.reason)}">AI 推荐</span>` : ''}
       <div class="paper-body">
         <div class="paper-meta"><span>${escapeHtml(record.sourceName)}</span><span>·</span><span>${escapeHtml(record.year || '')}</span>${pdf}</div>
-        <h3>${escapeHtml(record.title)}</h3>
+        ${paperPreview(record)}
+        ${record.venue ? `<small class="result-venue">${escapeHtml(record.venue)}</small>` : ''}
+        ${record.abstract ? `<p class="result-excerpt">${escapeHtml(record.abstract)}</p>` : ''}
       </div>
-      <footer class="paper-actions"><span class="paper-authors">${escapeHtml(record.authors || '作者未记录')}${record.doi ? ` · DOI ${escapeHtml(record.doi)}` : ''}</span><div class="paper-buttons">
+      <footer class="paper-actions"><div class="paper-buttons">
         ${canImport ? `<button class="pdf-import-button" data-search-save="${index}" data-search-action="import" ${busy ? 'disabled' : ''}>${pdfIcon}<span>${importLabel}</span></button>` : ''}
         <button class="save-button" data-search-save="${index}" data-search-action="favorite" aria-label="收藏检索结果" ${busy ? 'disabled' : ''}>${bookmarkIcon}</button>
       </div></footer>
@@ -2298,7 +2591,13 @@ function renderSearchResults() {
   const failedNote = state.searchFailed?.length
     ? `<p class="search-hint search-warn">部分检索源不可用：${state.searchFailed.map(item => `${escapeHtml(item.source)}（${escapeHtml(item.message)}）`).join('；')}</p>`
     : '';
-  return `<div class="search-results-list">${aiPanel}${aiWarn}${cards}${failedNote}</div>`;
+  const hint = state.searchBusy ? '正在检索…' : state.searchQuery ? '未找到匹配的文献，请更换关键词。' : '输入关键词开始检索，或从已保存的检索继续。';
+  return `<div class="discovery-layout"><div class="discovery-stream"><div class="source-grid">${sourceTiles(count)}</div>
+    <div class="results-top"><h2>检索结果</h2><span data-visible-count></span>${count ? '<span>再次点击来源可取消筛选</span>' : ''}</div>
+    ${failedNote}
+    <div class="search-results-list">${cards || `<div class="state-card">${deskIcon('book')}<h3>学术检索</h3><p>${hint}</p></div>`}</div>
+    <div class="state-card" data-no-hits hidden><h3>没有符合筛选条件的结果</h3><button class="button" data-reset-results>清空筛选</button></div>
+  </div>${discoverySummary()}</div>`;
 }
 
 async function runSearch() {
@@ -2308,6 +2607,9 @@ async function runSearch() {
     showNotice('请输入检索关键词。', true);
     return;
   }
+  if (state.searchBusy) return;
+  state.searchScope = 'web';
+  state.searchDraft = query;
   state.searchQuery = query;
   state.searchBusy = true;
   state.searchResults = [];
@@ -2451,6 +2753,9 @@ async function renderSavedSearchesModal() {
 async function runSavedSearch(searchId) {
   const search = state.savedSearches.find(item => item.id === searchId);
   if (!search) return;
+  if (state.searchBusy) return;
+  state.searchScope = 'web';
+  state.searchDraft = search.query;
   state.searchQuery = search.query;
   state.searchBusy = true;
   state.searchResults = [];
@@ -2588,8 +2893,9 @@ function networkWorkCard(record, index) {
     <div class="paper-body">
       <div class="paper-meta"><span>${escapeHtml(record.venue || '未知期刊')}</span><span>·</span><span>${escapeHtml(record.year || '')}</span>${pdf}${cited}</div>
       <h3>${escapeHtml(record.title)}</h3>
+      <p class="paper-byline"><span class="paper-authors">${escapeHtml(record.authors || '作者未记录')}${record.doi ? ` · DOI ${escapeHtml(record.doi)}` : ''}</span></p>
     </div>
-    <footer class="paper-actions"><span class="paper-authors">${escapeHtml(record.authors || '作者未记录')}${record.doi ? ` · DOI ${escapeHtml(record.doi)}` : ''}</span><div class="paper-buttons">
+    <footer class="paper-actions"><div class="paper-buttons">
       ${record.sourceUrl ? `<a class="source-link" href="${escapeAttr(record.sourceUrl)}" target="_blank" rel="noopener" title="打开来源页面">原文链接</a>` : ''}
       <button class="save-button" data-network-save="${index}" aria-label="保存到文献库">${bookmarkIcon}</button>
     </div></footer>
@@ -2699,7 +3005,7 @@ async function toggleFavorite(paperId, button = null) {
   if (state.paperServerPaged) {
     state.paperFacets.favoriteCount = Math.max(0, Number(state.paperFacets.favoriteCount || 0) + (next ? 1 : -1));
   }
-  updatePaperCard(paper);
+  updatePaperCard(paper, true);
   const result = await runButtonAction(button || document.querySelector(`[data-favorite="${cssEscape(paperId)}"]`), {
     key: `favorite:${paperId}`,
     errorPrefix: '收藏操作失败',
@@ -2728,7 +3034,7 @@ async function toggleReadStatus(paperId, currentStatus, button = null) {
   if (!paper) return;
   const previous = paper.readStatus || 'unread';
   paper.readStatus = next;
-  updatePaperCard(paper);
+  updatePaperCard(paper, true);
   const result = await runButtonAction(button || document.querySelector(`[data-toggle-read="${cssEscape(paperId)}"]`), {
     key: `read-status:${paperId}`,
     errorPrefix: '阅读状态更新失败',
@@ -2737,6 +3043,11 @@ async function toggleReadStatus(paperId, currentStatus, button = null) {
     }));
   if (result.ok) {
     Object.assign(paper, result.value.paper);
+    const counts = state.paperFacets.counts;
+    if (state.paperServerPaged && counts && state.papers.includes(paper)) {
+      counts[previous] = Math.max(0, counts[previous] - 1);
+      counts[paper.readStatus]++;
+    }
   } else if (!result.duplicate) {
     paper.readStatus = previous;
   }
@@ -2749,7 +3060,7 @@ async function cyclePriority(paperId, button = null) {
   const previous = paper.priority || '';
   const next = paper.priority === '' ? 'p0' : paper.priority === 'p0' ? 'p1' : paper.priority === 'p1' ? 'p2' : '';
   paper.priority = next;
-  updatePaperCard(paper);
+  updatePaperCard(paper, true);
   const result = await runButtonAction(button || document.querySelector(`[data-priority="${cssEscape(paperId)}"]`), {
     key: `priority:${paperId}`,
     errorPrefix: '优先级更新失败',
@@ -2921,15 +3232,16 @@ async function exportFavorites() {
 async function importPdf(paperId, button = null) {
   if (!state.selectedProjectId) return;
   const targetProjectId = state.selectedProjectId;
+  const local = Boolean(state.papers.find(item => item.id === paperId)?.attachmentId);
   const result = await runButtonAction(button || document.querySelector(`[data-import-pdf="${cssEscape(paperId)}"]`), {
     key: 'import-pdf',
-    pendingLabel: '下载并校验中…',
+    pendingLabel: local ? '正在关联…' : '下载并校验中…',
     successLabel: '已导入目标项目',
     keepDisabled: true,
-    slowMessage: '正在查找并校验开放 PDF，请稍候…',
+    slowMessage: local ? '正在关联本地 PDF…' : '正在查找并校验开放 PDF，请稍候…',
     errorPrefix: 'PDF 导入失败',
   }, async () => {
-    const result = await api(`/projects/${encodeURIComponent(targetProjectId)}/import-pdf`, {
+    const result = await api(`/projects/${encodeURIComponent(targetProjectId)}/${local ? 'papers' : 'import-pdf'}`, {
       method: 'POST', body: JSON.stringify({ paperId }),
     });
     const [projectData, paperData] = await Promise.all([api('/projects'), api(paperPagePath(1))]);
@@ -2938,12 +3250,9 @@ async function importPdf(paperId, button = null) {
     return result;
   });
   if (result.ok) {
-    const paper = state.papers.find(item => item.id === paperId);
-    if (paper) updatePaperCard(paper);
-    const importButton = document.querySelector(`[data-import-pdf="${cssEscape(paperId)}"]`);
-    importButton?.classList.add('imported');
+    renderPaperGrid();
     const project = state.projects.find(item => item.id === targetProjectId);
-    showNotice(`${result.value.reused ? '已复用本地 PDF 并关联到' : 'PDF 已下载、校验并导入'}“${project?.title || '目标项目'}”。`);
+    showNotice(`${local || result.value.reused ? '已复用本地 PDF 并关联到' : 'PDF 已下载、校验并导入'}“${project?.title || '目标项目'}”。`);
   }
 }
 
@@ -2961,35 +3270,110 @@ async function loadProjects() {
   }
 }
 
+
+const projectStatuses = { all: '全部', active: '进行中', done: '已完成', archived: '已归档' };
+function statTile(icon, label, value, caption, tone = '') {
+  return `<div class="stat-tile ${tone}"><i>${deskIcon(icon)}</i><div>${label}<strong>${Number(value).toLocaleString('zh-CN')}</strong><small>${caption}</small></div></div>`;
+}
+function projectDashboard() {
+  const projects = state.projects;
+  const count = status => projects.filter(p => (p.status || 'active') === status).length;
+  const total = key => projects.reduce((n, p) => n + Number(p[key] || 0), 0);
+  const papers = total('paperCount');
+  const read = total('readCount');
+  const percent = n => projects.length ? Math.round(100 * n / projects.length) : 0;
+  const link = (view, icon, label) => `<button data-library-destination="${view}">${deskIcon(icon)}${label}</button>`;
+  return `<aside class="desk-side project-side" aria-label="研究工作区">
+    <div class="desk-brand">${HR_ICON_BRAND.replaceAll('hanaWing', 'hanaSideWing')}<strong>DSH Hana<b>Research</b></strong></div>
+    <div class="desk-caption">文献工作台</div>
+    <button class="current" data-reset-projects>${deskIcon('folder')}项目库<b>${projects.length}</b></button>
+    ${link('all','file','文献管理')}${link('web','globe','学术检索')}${link('reading','book','正在阅读')}
+    <small>工作区</small>
+    ${link('favorite','bookmark','我的收藏')}${link('pdf','layers','本地 PDF')}
+    <button id="agent-projects">${sparkIcon}项目分析</button>
+    <section class="desk-summary">${deskIcon('chart')} 项目阅读进度<progress value="${read}" max="${papers || 1}"></progress><small>已读 ${read} / ${papers} 篇次</small></section>
+    <button data-open-command-palette>${HR_ICON_PALETTE}命令面板</button><button data-open-settings>${HR_ICON_GEAR}设置</button>
+  </aside>
+  <div class="stat-row">
+    ${statTile('folder','全部项目', projects.length, `已归档 ${count('archived')} 个`)}
+    ${statTile('file','项目文献',papers,`已读 ${read} 篇次`)}
+    ${statTile('chart','进行中项目',count('active'),`占比 ${percent(count('active'))}%`)}
+    ${statTile('check','已完成项目',count('done'),`占比 ${percent(count('done'))}%`)}
+  </div>`;
+}
+
 function renderProjects(message = '') {
-  const cards = state.projects.length
-    ? state.projects.map((project, index) => projectCard(project, index)).join('')
-    : `<div class="state-card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><h3>还没有研究项目</h3><p>新建一个项目，从文献中心导入 PDF 或直接上传本地文件，开始积累证据与笔记。</p><button class="button primary state-action" id="empty-create-2">＋ 新建项目</button></div>`;
-  root.innerHTML = shell('项目库', '每个研究问题，都有自己的证据空间。', '直接上传 PDF，或接收文献中心下载的开放文献；在项目中阅读、勾画并持续积累逐页笔记。', `
+  root.innerHTML = shell('PROJECTS', '项目库', `
     <section class="native-list-view" id="project-list-view">
-      <div class="toolbar"><label class="search-field">${searchIcon}<input id="project-search" placeholder="检索项目或研究问题"></label></div>
+      ${projectDashboard()}
+      <div class="project-toolbar">
+        <div role="group" class="desk-segments" aria-label="项目状态">${Object.entries(projectStatuses).map(([id,label]) => `<button data-status-filter="${id}">${label}</button>`).join('')}</div>
+        <select id="project-order" aria-label="项目排序"><option value="time">按最近更新排序</option><option value="paperCount">文献最多</option><option value="noteCount">笔记最多</option><option value="title">名称 A–Z</option></select>
+        <div class="desk-segments" role="group" aria-label="项目布局">${[['grid','网格'],['list','列表']].map(([id,label]) => `<button data-layout="${id}" title="${label}" aria-label="${label}">${deskIcon(id)}</button>`).join('')}</div>
+      </div>
       <div class="notice ${message ? 'visible' : ''}" id="notice" role="status" aria-live="polite">${escapeHtml(message)}</div>
-      <div class="section-heading"><h2>研究项目</h2><span>${state.projects.length} 个项目 · 本地存储</span></div>
-      <section class="project-grid" id="project-grid">${cards}<button class="project-card empty-project" id="empty-create"><span><b>建立新的研究空间</b><br>文献、PDF 与笔记将在这里汇合</span></button></section>
+      <section class="project-grid" id="project-grid"></section>
+      <div class="state-card" id="no-project-match" hidden><h3>没有匹配的项目</h3><button class="button" id="clear-project-search">清空筛选</button></div>
+      <footer class="desk-footer"><span id="project-total" role="status"></span><div id="project-pages"></div></footer>
     </section>
     ${projectComposer()}
     <section class="project-detail-view" id="project-drawer" hidden><div class="drawer-panel" id="drawer-panel"></div></section>
-  `, `
-    <button class="button primary" id="create-project">＋ 新建项目</button>
-  `);
-  document.querySelector('#project-search').addEventListener('input', event => {
-    const value = event.target.value.trim().toLowerCase();
-    document.querySelectorAll('[data-project-id]').forEach(card => card.hidden = value && !card.dataset.project.includes(value));
+  `, `<button class="button primary" id="create-project">＋ 新建项目</button>`);
+  const finder = document.querySelector('#project-search');
+  const grid = document.querySelector('#project-grid');
+
+  const pages = document.querySelector('#project-pages');
+  const order = document.querySelector('#project-order');
+  let status = 'all';
+  let layout = safeStorage.get('hana-project-layout') === 'list' ? 'list' : 'grid';
+  let page = 1;
+  function refineProjects() {
+    const query = finder.value.trim().toLowerCase();
+    const sorted = state.projects.filter(p => (status === 'all' || (p.status || 'active') === status)
+      && `${p.title} ${p.description || ''} ${p.projectType || ''}`.toLowerCase().includes(query));
+    if (order.value === 'title') sorted.sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
+    else if (order.value !== 'time') sorted.sort((a, b) => (b[order.value] || 0) - (a[order.value] || 0));
+    const size = layout === 'grid' ? 5 : 12;
+    const max = Math.ceil(sorted.length / size);
+    const start = (page - 1) * size;
+    const visible = sorted.slice(start, start + size);
+    grid.dataset.layoutMode = layout;
+    grid.innerHTML = visible.map(project => projectCard(project, state.projects.indexOf(project))).join('') +
+      (visible.length || !state.projects.length ? `<button id="empty-create-2" class="create-tile"><i>＋</i><strong>${state.projects.length ? '创建新项目' : '创建第一个项目'}</strong>开始新的研究主题</button>` : '');
+    for (const btn of root.querySelectorAll('[data-status-filter]')) btn.setAttribute('aria-pressed', String(btn.dataset.statusFilter === status));
+    for (const btn of root.querySelectorAll('button[data-layout]')) btn.setAttribute('aria-pressed', String(btn.dataset.layout === layout));
+    document.querySelector('#project-total').textContent = `${query || status !== 'all' ? '匹配' : '共'} ${sorted.length} 个项目${max > 1 ? ` · 显示 ${start+1}–${start+visible.length}` : ''}`;
+    document.querySelector('#no-project-match').hidden = !state.projects.length || !!visible.length;
+    pages.innerHTML = max <= 1 ? '' : `<button aria-label="上一页" data-page="${page-1}" ${page === 1 ? 'disabled' : ''}>‹</button>` +
+      Array.from({length:max}, (_,i) => i+1).map(n => n === 1 || n === max || Math.abs(n-page) < 2
+        ? `<button data-page="${n}" ${page === n ? 'aria-current="page"' : ''}>${n}</button>` : Math.abs(n-page) === 2 ? '…' : '').join('')
+      + `<button aria-label="下一页" data-page="${page+1}" ${page === max ? 'disabled' : ''}>›</button>`;
+  }
+  function resetPage() { page = 1; refineProjects(); }
+  finder.addEventListener('input', resetPage);
+  order.addEventListener('change', resetPage);
+  root.querySelectorAll('[data-status-filter]').forEach(btn => btn.onclick = () => { status = btn.dataset.statusFilter; resetPage(); });
+  root.querySelectorAll('button[data-layout]').forEach(btn => btn.onclick = () => {
+    layout = btn.dataset.layout;
+    safeStorage.set('hana-project-layout', layout);
+    resetPage();
   });
+  pages.onclick = e => {
+    const next = e.target.closest('[data-page]');
+    if (next) { page = Number(next.dataset.page); refineProjects(); window.scrollTo(0,0); }
+  };
+  root.querySelectorAll('#clear-project-search,[data-reset-projects]').forEach(btn => btn.onclick = () => {
+    status = 'all'; finder.value = ''; resetPage(); finder.focus();
+  });
+  refineProjects();
   document.querySelector('#agent-projects')?.addEventListener('click', () => {
     handoffToAgent(`请调用 hana_research_list_research_projects 查看我的真实项目库，再用 hana_research_get_research_context 概括最近研究活动。请指出最值得继续推进的项目及理由，并列出 2–3 个可执行的下一步。${agentWritePolicyInstruction()}`.replace(/\s+/g, ' ').trim(), '项目库已交给 Agent');
   });
   const composer = document.querySelector('#project-composer');
   const titleInput = document.querySelector('#project-title');
   const openComposer = () => { composer.hidden = false; window.requestAnimationFrame(() => titleInput.focus()); };
-  const closeComposer = () => { closeProjectComposer(); titleInput.value = ''; };
+  const closeComposer = () => { closeProjectComposer(); composer.querySelector('form').reset(); };
   document.querySelector('#create-project').addEventListener('click', openComposer);
-  document.querySelector('#empty-create').addEventListener('click', openComposer);
   document.querySelector('#cancel-project').addEventListener('click', closeComposer);
   composer.addEventListener('click', event => { if (event.target === composer) closeComposer(); });
   document.querySelector('#project-form').addEventListener('submit', async event => {
@@ -3002,7 +3386,7 @@ function renderProjects(message = '') {
       slowMessage: '正在建立研究空间…',
       errorPrefix: '项目创建失败',
     }, async () => {
-      const result = await api('/projects', { method: 'POST', body: JSON.stringify({ title }) });
+      const result = await api('/projects', { method: 'POST', body: JSON.stringify({ title, description: composer.querySelector('#project-description').value.trim() }) });
       state.projects = (await api('/projects')).projects;
       return result;
     });
@@ -3011,18 +3395,18 @@ function renderProjects(message = '') {
     safeStorage.set('hana-research-target-project', action.value.project.id);
     renderProjects(`已创建“${title}”，现在可以从文献中心一键导入 PDF。`);
   });
-  document.querySelectorAll('[data-project-id]').forEach(card => {
-    const open = () => openProjectDrawer(card.dataset.projectId);
-    card.addEventListener('click', open);
-    // 键盘支持：Enter / Space 打开
-    card.addEventListener('keydown', event => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        open();
-      }
-    });
+  function activateCard(event) {
+    const card = event.target.closest('[data-project-id]');
+    if (card) openProjectDrawer(card.dataset.projectId);
+    else if (event.target.closest('#empty-create-2')) openComposer();
+  }
+  grid.addEventListener('click', activateCard);
+  grid.addEventListener('keydown', event => {
+    if (event.target.matches('[data-project-id]') && ['Enter',' '].includes(event.key)) {
+      event.preventDefault();
+      activateCard(event);
+    }
   });
-  document.querySelector('#empty-create-2')?.addEventListener('click', openComposer);
   // v13：从阅读器返回 → 自动重开原项目抽屉（恢复项目详情/文献列表）
   let openedFromReturn = false;
   try {
@@ -3061,19 +3445,22 @@ function formatProjectTime(iso) {
   return date.toLocaleDateString('zh-CN', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+
 function projectCard(project, index) {
-  const safeColor = /^#[0-9a-f]{6}$/i.test(project.color) ? project.color : '#806b8e';
-  const updated = formatProjectTime(project.updatedAt);
-  return `<article class="project-card" data-project-id="${escapeAttr(project.id)}" data-project="${escapeAttr(`${project.title} ${project.description}`.toLowerCase())}" tabindex="0" role="button" aria-label="打开项目「${escapeAttr(project.title)}」">
-    <div class="project-mark" style="--project-color:${safeColor}"></div>
-    <h3>${escapeHtml(project.title)}</h3>
-    <p>${escapeHtml(project.description)}</p>
-    <div class="project-stats"><span><strong>${project.paperCount}</strong> 篇文献</span><span><strong>${project.pdfCount}</strong> 份 PDF</span>${updated ? `<span class="project-meta-time">${escapeHtml(updated)}</span>` : `<span>${String(index + 1).padStart(2, '0')}</span>`}</div><span class="project-open-hint" aria-hidden="true">打开项目 →</span>
+  const count = Number(project.paperCount || 0);
+  const read = Number(project.readCount || 0);
+  const percent = count ? Math.round(read * 100 / count) : 0;
+  const icon = ['brain','dna','atom','layers','scope','book'][index % 6];
+  return `<article class="project-card" data-project-id="${escapeAttr(project.id)}" tabindex="0" role="button" aria-label="打开项目「${escapeAttr(project.title)}」">
+    <div class="tile-line"><i class="tile-icon hue-${index%6}">${deskIcon(icon)}</i><span class="tile-status ${escapeAttr(project.status || 'active')}">${projectStatuses[project.status] || '进行中'}</span></div>
+    <div class="tile-copy"><h3>${escapeHtml(project.title)}</h3><p>${escapeHtml(project.description || '暂无项目简介')}</p></div>
+    <div class="tile-line">${deskIcon('file')}${count} 篇文献<b>${escapeHtml(project.projectType || `${Number(project.pdfCount || 0)} 份 PDF`)}</b></div>
+    <div class="tile-progress"><div class="tile-line">文献阅读进度<strong>${percent}%</strong></div><progress value="${read}" max="${count || 1}" aria-label="已读 ${read} 篇"></progress></div>
+    <div class="tile-line tile-foot">${deskIcon('note')}${Number(project.noteCount || 0)} 条笔记<time>${deskIcon('time')}${escapeHtml(formatProjectTime(project.updatedAt))}</time></div>
   </article>`;
 }
-
 function projectComposer() {
-  return `<div class="project-composer" id="project-composer" hidden><form class="composer-panel" id="project-form"><span class="composer-kicker">New research space</span><h2>新建研究项目</h2><p>项目将保存在本地研究数据库中，并可直接接收文献 PDF。</p><label>项目名称<input id="project-title" maxlength="80" placeholder="例如：青少年情绪调节机制" autocomplete="off" required></label><div class="composer-actions"><button type="button" class="button" id="cancel-project">取消</button><button type="submit" class="button primary">创建项目</button></div></form></div>`;
+  return `<div class="project-composer" id="project-composer" hidden><form class="composer-panel" id="project-form"><span class="composer-kicker">New research space</span><h2>新建研究项目</h2><p>项目将保存在本地研究数据库中，并可直接接收文献 PDF。</p><label>项目名称<input id="project-title" maxlength="80" placeholder="例如：青少年情绪调节机制" autocomplete="off" required></label><label>项目简介<input id="project-description" maxlength="240" placeholder="研究问题、目标或关键词（选填）"></label><div class="composer-actions"><button type="button" class="button" id="cancel-project">取消</button><button type="submit" class="button primary">创建项目</button></div></form></div>`;
 }
 
 let drawerOpeningLock = false;
@@ -3474,8 +3861,12 @@ function renderResearchPipeline(ctx) {
 }
 
 function switchDrawerTab(panel, tab) {
-  if (!['overview', 'evidence', 'tasks'].includes(tab)) tab = 'overview';
-  panel.querySelectorAll('[data-drawer-tab]').forEach(btn => btn.classList.toggle('active', btn.dataset.drawerTab === tab));
+  if (!['overview', 'workflow', 'evidence', 'tasks'].includes(tab)) tab = 'overview';
+  panel.querySelectorAll('[data-drawer-tab]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.drawerTab === tab);
+    btn.setAttribute('aria-pressed', String(btn.dataset.drawerTab === tab));
+  });
+  panel.querySelector('.detail-title-row h2').textContent = tab === 'workflow' ? '证据工作流' : panel.querySelector('.detail-breadcrumb span:last-child').textContent;
   panel.querySelectorAll('[data-drawer-tabpanel]').forEach(section => {
     section.hidden = section.dataset.drawerTabpanel !== tab;
   });
@@ -4308,6 +4699,58 @@ function noteItemHtml(note, index = 0) {
   </article>`;
 }
 
+
+function workflowDashboard({papers, screening, coding, quality}) {
+  const prisma = screening?.prisma || {};
+  const ids = prisma.identification;
+  const registered = prisma.batches?.length;
+  const reviewed = papers.filter(p => p.titleAbstractDecision && p.titleAbstractDecision !== 'pending').length;
+  const assessed = papers.filter(p => p.fullTextDecision && p.fullTextDecision !== 'pending').length;
+  const included = papers.filter(p => p.fullTextDecision === 'include');
+  const fields = (coding?.fields || []).slice(0,3);
+  const coded = included.filter(p => coding?.paperStats?.[p.id]?.complete).length;
+  const steps = [
+    ['检索','search',`${papers.length} 篇入库`],['筛选','screening',`${reviewed} 篇初筛`],
+    ['质量评价','quality-workbench',`${quality?.summary?.complete || 0} 项完成`],
+    ['证据提取','coding',`${coding?.papersCoded || 0} 篇已编码`],['综合分析','evidence-matrix','证据矩阵'],['报告生成','project-summary','综述草稿']
+  ];
+  const nodes = [
+    ['检索记录',registered ? ids?.total : '未登记',registered ? `移除重复 ${ids?.duplicatesRemoved || 0} 条` : '可在台账中添加批次'],
+    ['项目文献',papers.length,registered ? `登记导入 ${ids?.imported || 0} 条` : '当前项目中的文献'],
+    ['题录与摘要已筛选',reviewed,`排除 ${prisma.screening?.excluded || 0} 篇`],
+    ['全文已评估',assessed,`排除 ${prisma.eligibility?.excluded || 0} 篇`],
+    ['最终纳入',included.length,`已完成编码 ${coded} 篇`]
+  ];
+  const decision = key => `<span class="flow-tag ${escapeAttr(key || 'pending')}">${SCREENING_DECISION_LABELS[key] || '待筛选'}</span>`;
+  const title = paper => `<button data-review-paper="${escapeAttr(paper.id)}" title="${escapeAttr(paper.title)}">${deskIcon('file')}${escapeHtml(paper.title)}</button>`;
+  const fieldValue = value => !evidenceValuePresent(value) ? '—' : escapeHtml(typeof value === 'boolean' ? (value ? '是' : '否') : String(value));
+  return `<section class="flow-steps">${steps.map(([name,action,sub],i) => `<button class="flow-step" data-flow="${action}"><i>${i+1}</i><b>${name}</b><small>${sub}</small></button>`).join('')}</section>
+    <div class="flow-stats stat-row">
+      ${statTile('file','项目文献',papers.length,`已获取全文 ${prisma.retrieval?.retrieved || 0} 篇`)}
+      ${statTile('layers','题录初筛',reviewed,`待筛 ${papers.length-reviewed} 篇`,'teal')}
+      ${statTile('check','全文评估',assessed,`待评估 ${prisma.eligibility?.awaiting || 0} 篇`,'violet')}
+      ${statTile('book','最终纳入',included.length,`占项目 ${papers.length ? Math.round(included.length*100/papers.length) : 0}%`,'teal')}
+      <div class="flow-hint"><b>纳入研究编码进度</b><p>${coded} / ${included.length} 篇完成</p><progress max="${included.length || 1}" value="${coded}"></progress></div>
+    </div>
+    <div class="flow-panels">
+      <section class="flow-box flow-chart"><header><b>PRISMA 2020 流程图</b><button class="flow-btn" data-prisma-open>台账 ↗</button></header>
+      ${nodes.map(([label,value,detail]) => `<div class="flow-node">${label}<strong>${value}</strong><small>${detail}</small></div>`).join('')}
+      <button class="flow-btn" data-prisma-open>${prisma.warnings?.length ? '查看台账提示' : '查看详情与导出'} →</button></section>
+      <div class="flow-previews">
+        <section class="flow-box"><header><b>筛选表格</b><button class="flow-btn" data-flow="screening">进入筛选工作台 →</button></header>
+          <div class="flow-scroll"><table class="flow-table"><thead><tr><th>文献标题</th><th>年份</th><th>题录初筛</th><th>全文筛选</th><th>编码</th></tr></thead>
+          <tbody>${papers.slice(0,6).map(p => `<tr><td>${title(p)}</td><td>${escapeHtml(p.year || '—')}</td><td>${decision(p.titleAbstractDecision)}</td><td>${p.titleAbstractDecision === 'exclude' ? '—' : decision(p.fullTextDecision)}</td><td>${fields.length ? `${coding.paperStats?.[p.id]?.coded || 0} / ${coding.fields.length}` : '—'}</td></tr>`).join('')}</tbody></table></div>
+          <footer>${papers.length ? `共 ${papers.length} 篇 · 显示前 ${Math.min(6,papers.length)} 篇` : '请先检索文献或上传 PDF'}<button class="flow-btn" data-flow="screening-criteria">筛选标准</button></footer>
+        </section>
+        <section class="flow-box"><header><b>证据矩阵</b><button class="flow-btn" data-evidence-matrix-open>完整矩阵 →</button></header>
+          <div class="flow-scroll"><table class="flow-table"><thead><tr><th>纳入研究</th><th>年份</th>${fields.length ? fields.map(f=>`<th>${escapeHtml(f.label)}</th>`).join('') : '<th>文献角色</th><th>全文</th>'}</tr></thead>
+          <tbody>${included.slice(0,5).map(p => `<tr><td>${title(p)}</td><td>${escapeHtml(p.year || '—')}</td>${fields.length ? fields.map(f=>`<td>${fieldValue(coding.values?.[p.id]?.[f.id])}</td>`).join('') : `<td>${PAPER_ROLE_LABELS[p.role] || '未标记'}</td><td>${p.attachmentId ? '本地 PDF' : '无附件'}</td>`}</tr>`).join('')}</tbody></table></div>
+          <footer>${included.length ? `已纳入 ${included.length} 篇 · 显示前 ${Math.min(5,included.length)} 篇` : '暂无全文筛选纳入的研究'}<button class="flow-btn" data-flow="evidence-fields">设置编码字段</button></footer>
+        </section>
+      </div>
+    </div>`;
+}
+
 function renderDrawer(ctx) {
   const { project, projectId, papers, notes, relations, stats } = ctx;
   const taskAndNoteCount = Number(stats.tasks.total || 0) + Number(stats.evidence.notes || 0);
@@ -4317,6 +4760,7 @@ function renderDrawer(ctx) {
   return `<article class="native-project-detail">
   <header class="project-detail-head">
     <div class="detail-breadcrumb"><button type="button" class="drawer-close">← 项目库</button><span>/</span><span>${escapeHtml(project.title)}</span></div>
+    <div class="flow-actions"><button class="button" data-export-notes-open>导出笔记</button><button class="button primary" data-flow="upload">＋ 上传 PDF</button></div>
     <details class="project-more">
       <summary aria-label="更多项目操作">更多 <span>···</span></summary>
       <div class="project-more-menu">
@@ -4334,12 +4778,23 @@ function renderDrawer(ctx) {
     <div class="detail-title-row"><h2>${escapeHtml(project.title)}</h2><span class="project-status ${escapeAttr(project.status || 'active')}">${statusLabel}</span></div>
     <p>${escapeHtml(projectCopy)}</p>
   </header>
-  <nav class="drawer-tabs" role="tablist" aria-label="项目视图">
-    <button type="button" role="tab" data-drawer-tab="overview">概览</button>
-    <button type="button" role="tab" data-drawer-tab="evidence">证据<span class="tab-count">${papers.length}</span></button>
-    <button type="button" role="tab" data-drawer-tab="tasks">任务与笔记${noteCountEl}</button>
+  <nav class="desk-side flow-side" aria-label="项目视图">
+    <div class="desk-summary">${deskIcon('file')}<b>${escapeHtml(project.title)}</b><small>${escapeHtml(project.projectType || '研究项目')} · ${statusLabel}</small></div>
+    <button data-drawer-tab="overview">${deskIcon('grid')}概览</button>
+    <button data-drawer-tab="evidence">${deskIcon('folder')}文献管理<b>${papers.length}</b></button>
+    <button data-flow="search">${deskIcon('globe')}学术检索</button>
+    <button data-drawer-tab="workflow">${deskIcon('layers')}证据工作流</button>
+    <button data-flow="screening">${deskIcon('filter')}文献筛选</button>
+    <button data-flow="quality-workbench">${deskIcon('check')}质量评价</button>
+    <button data-flow="coding">${deskIcon('file')}证据提取</button>
+    <button data-flow="evidence-matrix">${deskIcon('grid')}证据矩阵</button>
+    <button data-flow="project-summary">${deskIcon('book')}综述草稿</button>
+    <button data-drawer-tab="tasks">${deskIcon('note')}任务与笔记${noteCountEl}</button>
+    <button data-flow="export-notes">${deskIcon('arrow')}导出笔记</button>
+    <button data-flow="agent">${deskIcon('atom')}研究助手</button>
   </nav>
   <div class="project-detail-layout"><main class="project-detail-main">
+  <section class="drawer-tab-panel" data-drawer-tabpanel="workflow">${workflowDashboard(ctx)}</section>
   <section class="drawer-tab-panel" data-drawer-tabpanel="overview">
     ${renderNextStepCard(ctx)}
     ${renderProjectSnapshot(ctx)}
@@ -4370,7 +4825,30 @@ function bindDrawer(panel, ctx) {
     if (event.target.closest('button')) projectMore?.removeAttribute('open');
   });
   // 页签切换
-  panel.querySelectorAll('[data-drawer-tab]').forEach(btn => btn.addEventListener('click', () => switchDrawerTab(panel, btn.dataset.drawerTab)));
+  panel.querySelectorAll('[data-drawer-tab]').forEach(btn => btn.addEventListener('click', () => { switchDrawerTab(panel, btn.dataset.drawerTab); window.scrollTo(0,0); }));
+  panel.querySelectorAll('[data-flow]').forEach(btn => btn.addEventListener('click', () => {
+    const action = btn.dataset.flow;
+    if (action === 'search') {
+      state.selectedProjectId = projectId;
+      safeStorage.set('hana-research-target-project', projectId);
+      goLibrary('web');
+    } else if (action === 'upload') panel.querySelector('[data-upload-pdf]').click();
+    else if (action === 'agent') panel.querySelector('[data-project-agent]').click();
+    else if (action === 'coding' || action === 'screening') {
+      switchDrawerTab(panel, 'evidence');
+      const method = panel.querySelector(`[data-evidence-method="${action}"]`);
+      method.open = true;
+      method.scrollIntoView?.({block:'start'});
+    } else panel.querySelector('#' + action)?.click();
+  }));
+  panel.querySelectorAll('[data-review-paper]').forEach(btn => btn.addEventListener('click', () => {
+    switchDrawerTab(panel, 'evidence');
+    panel.querySelector('[data-drawer-role-filter="全部"]').click();
+    const card = Array.from(panel.querySelectorAll('.drawer-paper')).find(el => el.dataset.paperId === btn.dataset.reviewPaper);
+    if (!card) return;
+    card.querySelector('.drawer-paper-workflow').open = true;
+    card.scrollIntoView?.({block:'start'});
+  }));
   // 专业研究工具采用手风琴式渐进披露，避免三个复杂工作台同时堆叠。
   panel.querySelectorAll('[data-evidence-method]').forEach(detail => detail.addEventListener('toggle', () => {
     if (!detail.open) return;
@@ -4426,7 +4904,7 @@ function bindDrawer(panel, ctx) {
   // 研究闭环
   panel.querySelectorAll('[data-pipe-target]').forEach(btn => btn.addEventListener('click', () => {
     const target = btn.dataset.pipeTarget;
-    if (target === 'search') { try { safeStorage.sessionSet('hana-drawer-tab', 'evidence'); } catch { /* ignore */ } window.location.href = '/ui/hana-research/literature'; return; }
+    if (target === 'search') { try { safeStorage.sessionSet('hana-drawer-tab', 'evidence'); } catch { /* ignore */ } goLibrary('web'); return; }
     if (target === 'relations') { switchDrawerTab(panel, 'evidence'); renderRelationModal(projectId, papers[0]?.id || '', papers); return; }
     switchDrawerTab(panel, target === 'tasks' ? 'tasks' : target === 'evidence' ? 'evidence' : 'overview');
   }));
@@ -4757,7 +5235,7 @@ async function openProjectDrawer(projectId) {
     const stats = await loadCockpitData(projectId, data.papers || [], notes, relations, translations.docs || []);
     if (requestToken !== drawerRequestToken) return;
     const ctx = { projectId, project: data.project, papers: data.papers || [], notes, relations, docs: translations.docs || [], stats, screening: screeningData, coding: codingData, quality: qualityData };
-    const initialTab = hanaReturnedTab() || 'overview';
+    const initialTab = hanaReturnedTab() || (ctx.papers.length ? 'workflow' : 'overview');
     panel.innerHTML = renderDrawer(ctx);
     bindDrawer(panel, ctx);
     switchDrawerTab(panel, initialTab);
@@ -4792,7 +5270,7 @@ async function openProjectDrawer(projectId) {
 function hanaReturnedTab() {
   try {
     const tab = safeStorage.sessionGet('hana-drawer-tab');
-    if (['overview', 'evidence', 'tasks'].includes(tab)) { safeStorage.sessionRemove('hana-drawer-tab'); return tab; }
+    if (['overview', 'workflow', 'evidence', 'tasks'].includes(tab)) { safeStorage.sessionRemove('hana-drawer-tab'); return tab; }
   } catch { /* ignore */ }
   return null;
 }
@@ -5079,6 +5557,7 @@ function closeProjectDrawer() {
   drawerOpeningLock = false;
   drawerRequestToken += 1;
   drawer.hidden = true;
+  safeStorage.sessionRemove('hana-drawer-tab');
   drawer.classList.remove('ready');
   const panel = document.querySelector('#drawer-panel');
   if (panel) panel.innerHTML = '';
@@ -5317,6 +5796,11 @@ if (workspace === 'projects') {
       if (saved.activeVenue) state.activeVenue = String(saved.activeVenue);
       if (saved.activeReadStatus) state.activeReadStatus = String(saved.activeReadStatus);
       if (saved.activeMethodology) state.activeMethodology = String(saved.activeMethodology);
+      state.favoriteOnly = saved.favoriteOnly === true;
+      state.localPdfOnly = saved.localPdfOnly === true;
+      if (libraryOrders.some(([key]) => key === saved.paperOrder)) state.paperOrder = saved.paperOrder;
+      if (saved.activeCollection) state.activeCollection = String(saved.activeCollection);
+      if (state.customTags.includes(saved.activeCustomTag)) state.activeCustomTag = saved.activeCustomTag;
       bootScrollY = Number(saved.scrollY) || 0;
     }
   } catch { /* 忽略恢复失败 */ }

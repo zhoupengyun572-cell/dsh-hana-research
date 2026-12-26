@@ -143,9 +143,31 @@ test("list_tags aggregates note tags", (t) => {
 	assert.equal(counts["标签乙"], 1);
 });
 
-test("search_literature (read) hits real sources without network ctx", async (t) => {
+test("search_literature keeps matching papers when another source is unavailable", async (t) => {
 	const { ctx } = makeStore(t);
-	const result = await searchLiterature.execute({ query: "emotion regulation", perSource: 2 }, ctx);
-	assert.ok(result.content[0].text.includes("匹配文献"));
-	assert.ok(result.details.total > 0);
+	const query = "emotion regulation";
+	t.mock.method(globalThis, "fetch", async (url) => {
+		const { hostname, searchParams } = new URL(url);
+		if (hostname === "api.crossref.org") return new Response(null, { status: 503 });
+		assert.equal(hostname, "api.openalex.org");
+		assert.equal(searchParams.get("search"), query);
+		const work = { display_name: "Sample study", doi: "https://doi.org/10.1234/Test" };
+		return Response.json({ results: [work, work] });
+	});
+	const result = await searchLiterature.execute({ query, sources: ["openalex", "crossref"] }, ctx);
+	assert.match(result.content[0].text, /1 条匹配文献/);
+	assert.equal(result.details.total, 1);
+	assert.equal(result.details.results[0].doi, "10.1234/test");
+	assert.equal(result.details.card.route, "/cards/search-results?q=emotion%20regulation");
+	assert.deepEqual(result.details.failed.map(item => item.source), ["crossref"]);
+});
+
+test("search_literature reports outages without presenting demo papers as hits", async (t) => {
+	const { ctx } = makeStore(t);
+	t.mock.method(globalThis, "fetch", async () => { throw new Error("offline"); });
+	const result = await searchLiterature.execute({ query: "offline query" }, ctx);
+	assert.match(result.content[0].text, /检索源异常/);
+	assert.deepEqual(result.details.results, []);
+	assert.deepEqual(result.details.failed.map(item => item.source).sort(), ["arxiv", "crossref", "openalex", "pubmed"]);
+	assert.equal(result.details.card, undefined);
 });

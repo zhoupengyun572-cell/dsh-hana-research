@@ -313,6 +313,12 @@ test('project navigation stays focused and task/note writes update the drawer in
   await wait(50);
   const panel = window.document.querySelector('#drawer-panel');
   assert.equal(panel.querySelectorAll('.project-snapshot .snapshot-card').length, 2);
+  assert.ok(panel.querySelector('.flow-steps'));
+  assert.equal(panel.querySelectorAll('.flow-step').length, 6);
+  panel.querySelector('[data-drawer-tab="workflow"]').click();
+  panel.querySelector('[data-review-paper]').click();
+  assert.equal(panel.querySelector('.drawer-paper-workflow').open, true);
+  panel.querySelector('.drawer-paper-workflow').open = false;
   assert.ok(panel.querySelector('.project-more'));
   assert.equal(panel.querySelector('.project-context'), null, 'detail view uses the full content width');
   assert.ok(panel.querySelector('[data-project-agent]'), 'agent handoff remains available from the project menu');
@@ -608,4 +614,94 @@ test('AI pre-screen panel runs, renders tiered suggestions, and adopts into manu
   assert.ok(prismaAi, 'PRISMA modal carries an independent AI statistics block');
   assert.match(prismaAi.textContent, /一致率/);
   assert.match(prismaAi.textContent, /不计入上方流程数字/);
+});
+
+test('library keeps local filters separate from discovery and clears them individually', async t => {
+  const papers = [
+    { id: 'p1', title: 'Study A', doi: '10.100/example', abstract: '<b>safe</b>', attachmentId: 'file1', importedProjectIds: ['other'], favorite: true, readStatus: 'reading', citedByCount: 2 },
+    { id: 'p2', title: 'Study B', importedProjectIds: [], citedByCount: 20 },
+  ];
+  const window = installWindow('literature', async input => {
+    const path = new URL(input, 'http://localhost').pathname;
+    if (path.endsWith('/projects')) return json({ projects: [{ id: 'target', title: 'A' }, {id: 'other', title:'B'}] });
+    if (path.endsWith('/papers')) return json({ papers });
+    return json({});
+  });
+  t.after(() => { window.document.body.innerHTML = ''; window.close(); });
+  await import('../assets/research.js?views-' + Date.now());
+  await wait(50);
+  const el = selector => window.document.querySelector(selector);
+  assert.equal(el('[data-read-local]').dataset.readLocal, 'other');
+  assert.equal(el('.paper-abstract b').textContent, '摘要');
+  assert.match(el('.paper-abstract').textContent, /<b>safe<\/b>/);
+  el('#paper-order').value = 'cited';
+  el('#paper-order').dispatchEvent(new window.Event('change'));
+  assert.equal(el('[data-paper-id]').dataset.paperId, 'p2');
+  el('[data-view="pdf"]').click();
+  el('[data-view="favorite"]').click();
+  el('[data-view="read"]').click();
+  assert.ok(el('.state-card [data-clear-filters]'));
+  el('[data-clear-condition="activeReadStatus"]').click();
+  assert.equal(el('[data-paper-id]').dataset.paperId, 'p1');
+  el('[data-scope="web"]').click();
+  assert.equal(el('#library-panel').hidden, true);
+  el('[data-scope="library"]').click();
+  assert.equal(el('[data-view="favorite"]').getAttribute('aria-pressed'), 'true');
+  el('[data-clear-filters]').click();
+  assert.equal(window.document.querySelectorAll('[data-paper-card]').length, 2);
+});
+
+test('project dashboard pages, filters status, and preserves the selected layout', async t => {
+  const projects = Array.from({length:7}, (_,i)=>({
+    id:'p'+i, title:'课题 '+i, status:i===5?'done':i===6?'archived':'active',
+    paperCount:4, readCount:i%4, projectType:i===3?'综述':''
+  }));
+  const window = installWindow('projects', async () => json({projects}));
+  t.after(()=>{ window.document.body.innerHTML=''; window.close(); });
+  await import('../assets/research.js?dashboard-'+Date.now());
+  await wait(60);
+  const el = selector => window.document.querySelector(selector);
+  assert.equal(window.document.querySelectorAll('.project-card').length,5);
+  assert.equal(el('[data-project-id=p1] progress').value,1);
+  el('[data-page="2"]').click();
+  assert.ok(el('[data-project-id=p6]'));
+  el('[data-status-filter=done]').click();
+  assert.equal(el('.project-card').dataset.projectId,'p5');
+  el('[data-layout=list]').click();
+  assert.equal(window.localStorage.getItem('hana-project-layout'),'list');
+  el('[data-status-filter=all]').click();
+  assert.equal(window.document.querySelectorAll('.project-card').length,7);
+  el('#project-search').value='综述';
+  el('#project-search').dispatchEvent(new window.Event('input'));
+  assert.equal(el('.project-card').dataset.projectId,'p3');
+});
+
+test('discovery filters and ordering keep original result IDs for saving', async t => {
+  const results = [
+    {sourceName:'Crossref',title:'one',year:2020},
+    {sourceName:'OpenAlex',title:'two',year:2025,pdfUrl:'https://example.org/2.pdf'},
+    {sourceName:'PubMed',title:'three',year:2023},
+  ];
+  const window = installWindow('literature', async input => {
+    const path = new URL(input,'http://localhost').pathname;
+    if(path.endsWith('/search/web')) return json({results,total:3});
+    return json({papers:[],projects:[]});
+  });
+  t.after(()=>{ window.document.body.innerHTML=''; window.close(); });
+  await import('../assets/research.js?discovery-'+Date.now());
+  await wait(60);
+  const el = selector => window.document.querySelector(selector);
+  el('[data-scope=web]').click();
+  el('#live-search').value='sleep';
+  el('#run-search').click();
+  await wait(60);
+  el('[data-order]').value='year';
+  el('[data-order]').dispatchEvent(new window.Event('change',{bubbles:true}));
+  assert.equal(el('[data-search-save]').dataset.searchSave,'1');
+  el('[data-source-tile="1"]').click();
+  assert.equal(el('[data-visible-count]').textContent,'1 / 3 篇');
+  el('[data-pdf-only]').click();
+  assert.equal(el('[data-no-hits]').hidden,false);
+  el('[data-reset-results]').click();
+  assert.equal(el('[data-visible-count]').textContent,'3 / 3 篇');
 });

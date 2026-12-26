@@ -82,14 +82,14 @@ export function luminance(css, fallback = 1) {
 
 const DEFAULTS = {
   light: {
-    bgBase: '#f5f4f1', bgLayer1: '#ffffff', labelPrimary: '#26241f',
+    bgBase: '#f4f7fd', bgLayer1: '#ffffff', labelPrimary: '#10264c',
     labelSecondary: '#6f6a60', borderL1: '#e0ddd6', borderL2: '#d0ccc2',
-    brand: '#9c4f33', success: '#52705d', warn: '#8a6d3b', error: '#9a3f35',
+    brand: '#205ce5', success: '#52705d', warn: '#8a6d3b', error: '#9a3f35',
   },
   dark: {
     bgBase: '#0C121B', bgLayer1: '#141c28', labelPrimary: '#EAF2FC',
     labelSecondary: '#93a4b8', borderL1: '#26313f', borderL2: '#3a4757',
-    brand: '#5e93c9', success: '#5fae7d', warn: '#d5a253', error: '#d06a60',
+    brand: '#8bbaff', success: '#5fae7d', warn: '#d5a253', error: '#d06a60',
   },
 };
 
@@ -113,7 +113,7 @@ export function paletteFromTokens(tokens, mode = 'auto') {
     labelSecondary: pick(source?.labelSecondary, d.labelSecondary),
     borderL1: pick(source?.borderL1, d.borderL1),
     borderL2: pick(source?.borderL2, d.borderL2),
-    brand: pick(source?.brand, d.brand),
+    brand: d.brand,
     success: pick(source?.success, d.success),
     warn: pick(source?.warn, d.warn),
     error: pick(source?.error, d.error),

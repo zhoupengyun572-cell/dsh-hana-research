@@ -147,6 +147,7 @@ export default function PdfWorkspace({ projectId, attachmentId, paperId, paperTi
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
   const [leftTab, setLeftTab] = useState('annotations');
+  const [drawerSide, setDrawerSide] = useState('');
   const [narrow, setNarrow] = useState(() => window.innerWidth < 1100);
   useEffect(() => {
     const onResize = () => setNarrow(window.innerWidth < 1100);
@@ -165,6 +166,9 @@ export default function PdfWorkspace({ projectId, attachmentId, paperId, paperTi
   const [documentId, setDocumentId] = useState(null);
   const [pageCount, setPageCount] = useState(0);
   const [activePage, setActivePage] = useState(1);
+  const [focusReading, setFocusReading] = useState(false);
+  const leftHidden = narrow ? drawerSide !== 'left' : layout.leftCollapsed;
+  const rightHidden = narrow ? drawerSide !== 'right' : layout.rightCollapsed;
   const [pageSizes, setPageSizes] = useState({});
 
   // ── 数据 ──
@@ -586,14 +590,12 @@ export default function PdfWorkspace({ projectId, attachmentId, paperId, paperTi
   }, [getCurrentZoom]);
 
   const jumpToPage = useCallback((pageNumber) => {
-    const viewport = getCapability('viewport');
-    try {
-      viewport?.jumpToPage?.(Math.max(1, pageNumber));
-    } catch { /* ignore */ }
-    try {
-      viewerRef.current?.registry?.then?.(() => {});
-    } catch { /* ignore */ }
-  }, [getCapability]);
+    const page = Math.min(pageCount || Infinity, Math.max(1, Number(pageNumber) || 1));
+    const scroll = getCapability('scroll');
+    const scope = scroll?.forDocument?.(documentId) ?? scroll;
+    if (scope?.scrollToPage) scope.scrollToPage({ pageNumber: page, behavior: 'instant' });
+    else getCapability('viewport')?.jumpToPage?.(page);
+  }, [getCapability, documentId, pageCount]);
 
   const exportAnnotationsSafe = useCallback(async () => {
     const annotationCap = getCapability('annotation');
@@ -1660,14 +1662,14 @@ export default function PdfWorkspace({ projectId, attachmentId, paperId, paperTi
 
   // ── 渲染 ──
   return (
-    <div className={'wb-workspace' + (narrow ? ' wb-narrow' : '')} data-left-collapsed={layout.leftCollapsed ? '1' : '0'} data-right-collapsed={layout.rightCollapsed ? '1' : '0'}>
+    <div className={'wb-workspace' + (narrow ? ' wb-narrow' : '')} data-focus={focusReading ? '1' : '0'} data-left-collapsed={leftHidden ? '1' : '0'} data-right-collapsed={rightHidden ? '1' : '0'}>
       {/* 顶部条 */}
       <header className="wb-topbar">
         <a
           className={'wb-back' + (backState === 'saving' ? ' wb-back-busy' : '')}
-          href="/ui/hana-research/projects"
-          title="返回项目"
-          aria-label="返回项目"
+          href={readNavContext().from === 'literature-center' ? '/ui/hana-research/literature' : '/ui/hana-research/projects'}
+          title="返回上一工作区"
+          aria-label="返回上一工作区"
           aria-busy={backState === 'saving'}
           onClick={(event) => { event.preventDefault(); goBack(); }}
         >
@@ -1681,10 +1683,18 @@ export default function PdfWorkspace({ projectId, attachmentId, paperId, paperTi
           </span>
         </div>
         <div className="wb-topbar-actions">
+          {pageCount > 0 && <span className="wb-position" title="当前页 / 总页数">{activePage} / {pageCount}</span>}
           <span className="wb-save-cluster" aria-label="保存状态">
             <SaveBadge status={saveStates.note} dirty={noteDirty} />
             <SaveBadge status={saveStates.annotations} dirty={annDirty} label="批注" />
           </span>
+          <button type="button" className="wb-icon-btn wb-focus-toggle" aria-pressed={focusReading}
+            title={focusReading ? '恢复原有侧栏布局' : '暂时隐藏目录与笔记栏'} onClick={() => setFocusReading(value => !value)}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d={focusReading ? 'M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6' : 'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6'} />
+            </svg>
+            <span>{focusReading ? '退出专注' : '专注阅读'}</span>
+          </button>
           <button
             type="button"
             className="wb-icon-btn wb-agent-btn"
@@ -1702,17 +1712,28 @@ export default function PdfWorkspace({ projectId, attachmentId, paperId, paperTi
           </button>
           <ThemeToggle mode={themeMode} onChange={setThemeMode} />
         </div>
+        {pageCount > 0 && <progress className="wb-page-progress" aria-label="当前页位置" value={activePage} max={pageCount} />}
       </header>
 
+      {narrow && !focusReading && (
+        <nav className="wb-drawer-tools" aria-label="阅读侧栏">
+          <button type="button" aria-pressed={!leftHidden} onClick={() => setDrawerSide(leftHidden ? 'left' : '')}>
+            <IconPanelLeft size={15} />目录与批注
+          </button>
+          <button type="button" aria-pressed={!rightHidden} onClick={() => setDrawerSide(rightHidden ? 'right' : '')}>
+            <IconPanelRight size={15} />文献笔记
+          </button>
+        </nav>
+      )}
       <div className="wb-body">
         {/* 左侧栏 */}
-        {!layout.leftCollapsed && (
+        {(narrow || !layout.leftCollapsed) && (
           <aside className="wb-left" style={{ width: layout.leftWidth }}>
             <LeftPanel
               tab={leftTab}
               setTab={setLeftTab}
               annotations={annotations}
-              onJump={jumpToPage}
+              onJump={page => { jumpToPage(page); if (narrow) setDrawerSide(''); }}
               onDelete={deleteAnnotationItem}
               onEditComment={editAnnotationComment}
               registry={registry}
@@ -1800,7 +1821,7 @@ export default function PdfWorkspace({ projectId, attachmentId, paperId, paperTi
         </main>
 
         {/* 右侧笔记栏（v13：逐句笔记 / 汇总笔记 双视图） */}
-        {!layout.rightCollapsed && (
+        {(narrow || !layout.rightCollapsed) && (
           <aside className="wb-right" style={{ width: layout.rightWidth }}>
             <RightPanel
               rightTab={rightTab}

@@ -2,7 +2,13 @@ name: CI
 
 on:
   push:
+    tags-ignore:
+      - 'v*.*.*-beta.*'
   pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -21,10 +27,10 @@ jobs:
         run: npm ci
       - name: Install reader test dependencies
         run: npm ci --prefix web
-      - name: Full Node test suite
-        run: node scripts/run-tests.mjs
-      - name: Editor frontend tests
-        run: node --test web/tests/markdown.test.mjs
+      - name: Plugin and editor tests
+        run: npm test
+      - name: Reader annotations and workspace tests
+        run: node --test web/tests/annotations.test.mjs web/tests/workspace-utils.test.mjs
 
   package:
     runs-on: ubuntu-latest

@@ -1333,3 +1333,28 @@ button.wb-note-save.wb-note-error:hover { background: color-mix(in srgb, var(--w
   .wb-selection-toolbar, .wb-snote-more-pop { animation: none !important; }
   .wb-filter-toggle svg, .wb-snote-organize-toggle svg, .wb-summary-organize summary::after { transition: none !important; }
 }
+
+/* 专注阅读只改变可见性，保留编辑器、选区与布局偏好。 */
+.wb-workspace[data-focus="1"] .wb-body > :is(.wb-left,.wb-right,.wb-resizer,.wb-collapse-btn) { display: none; }
+.wb-topbar { position: relative; padding-inline: 14px; }
+.wb-position { color: var(--wb-text-muted); font: 12px/1.4 var(--wb-font-sans, sans-serif); font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: 6px; }
+.wb-page-progress { position: absolute; inset: auto 0 -1px; width: 100%; height: 2px; appearance: none; border: none; background: transparent; pointer-events:none; }
+.wb-page-progress::-webkit-progress-bar { background: transparent; }
+.wb-page-progress::-webkit-progress-value { background: var(--wb-accent); }
+.wb-focus-toggle[aria-pressed="true"] { color: var(--wb-bg-layer); background: var(--wb-accent); }
+.wb-left .wb-tabs { padding-left: 34px; }
+.wb-left .wb-tab { min-width: 0; justify-content: center; font-size: 11px; padding: 0 1px; }
+.wb-workspace :is(button,a):focus-visible { outline: 2px solid var(--wb-accent); outline-offset: 1px; }
+@media (max-width:1120px) { .wb-focus-toggle span { display: none; } }
+@media (max-width:750px) {
+  .wb-topbar { height: auto; min-height: 50px; flex-wrap: wrap; gap: 6px; padding: 8px; }
+  .wb-topbar-actions { flex: 1 0 100%; justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
+  .wb-position { margin-right: auto; }
+}
+.wb-drawer-tools { display: flex; justify-content: space-between; padding: 4px 8px; background: var(--wb-bg-layer); border-bottom: 1px solid var(--wb-border); }
+.wb-drawer-tools button { display: flex; gap: 6px; align-items: center; background: transparent; font-size: 12px; border: 0; padding: 7px 10px; color: var(--wb-text-muted); cursor: pointer; border-radius: 6px; }
+.wb-drawer-tools button[aria-pressed="true"] { background: var(--wb-selected); color: var(--wb-accent); }
+.wb-narrow .wb-left { position: absolute; inset: 0 auto 0 0; z-index: 18; }
+.wb-narrow :is(.wb-left,.wb-right) { max-width: 100%; }
+.wb-narrow .wb-left .wb-tabs { padding-left: 6px; }
+.wb-narrow[data-left-collapsed="1"] .wb-left, .wb-narrow :is(.wb-resizer,.wb-collapse-btn) { display: none; }

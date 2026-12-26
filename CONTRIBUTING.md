@@ -1,49 +1,32 @@
-# 贡献指南（Contributing）
+# 参与 Hana Research 开发
 
-感谢关注 Hana Research。本项目当前处于 Beta 加固期，欢迎 Issue、文档改进与测试反馈；大功能变更建议先开 Issue 讨论。
+欢迎反馈安装问题、改进文档或提交代码。涉及数据模型、新的联网服务或 Agent 写入权限时，建议先在 [Issues](https://github.com/zhoupengyun572-cell/dsh-hana-research/issues) 说明场景。
 
-## 开发环境
+## 从仓库根目录开始
 
-- Node ≥ 22.13.0（`node:sqlite` 免旗标下限；开发机验证于 Node 24）。
-- DeepSeek Harness 桌面端（开发者预览），本机 `~/.dsh` 为默认 `DSH_HOME`。
-- 依赖安装：根目录 `npm install`；阅读工作台前端在 `web/` 下 `npm install`。
-
-## 常用命令
+使用 Node.js 22.13 或更新版本与 npm。开发阅读器时修改 `web/src/`，重新构建并一同提交 `assets/reader-workbench.js` 和 `assets/reader-workbench.css`。
 
 ```bash
-# 全部数据层/API 测试（Windows 下不要把目录名直接传给 node --test）
-node --test tests/store.test.mjs            # 或逐个枚举 tests/*.test.mjs
-
-# Markdown 编辑器前端测试
-node --test web/tests/markdown.test.mjs
-
-# 修改阅读工作台源码后重新构建（产物：assets/reader-workbench.js|css）
-cd web && npm run build
-
-# 打包候选版本并核对体积/文件表
+npm ci
+npm ci --prefix web
+npm run build
+npm test
+node --test web/tests/annotations.test.mjs web/tests/workspace-utils.test.mjs
 npm pack --dry-run
 ```
 
-真实页面验证（阅读工作台冒烟、多尺寸菜单检查）需要在 Harness 中手动查看；布局相关交付请截图留档。
+`npm test` 依次运行 `tests/*.test.mjs` 和编辑器的 Markdown 测试。`npm run test:live` 单独使用固定的英文主题词查询公开文献源，需要网络。离线测试通过模拟响应检查单源失败、完全离线和结果去重。
 
-## 代码与提交约定
+## 验证变更
 
-- 中文沟通与中文界面优先，文件统一 UTF-8。
-- 提交信息使用 `feat:` / `fix:` / `chore:` 前缀，附发布阶段编号（如 R6）。
-- 不要把检索元数据当作「已阅读全文」；Agent 工具引用本地证据时保留标题、DOI、页码与标签。
-- 写入类操作必须保留 Harness approval 确认与审计链。
-- `tests/`、`web/` 源码与 `tools/` 中的开发脚本不进入 npm/tarball 发布包（见根 `package.json` 的 `files` 白名单与 `tests/release-metadata.test.mjs` 守卫）。
+- 页面修改请用隔离配置和示例数据核对浅色、深色、窄屏和正常窗口。检查「科研」入口、弹窗退出、阅读器页码与摘录跳转。
+- 数据变更请说明原有资料如何升级与备份。测试只使用临时数据库。
+- 保留 Agent 写入审批与审计。区分检索到的题录和已读取的全文，引用时保留可核对的页码或来源。
+- 报告问题时附操作系统、插件和宿主版本、所用配置、复现步骤和预期结果。移除真实项目名、路径、论文正文、令牌及参与者信息。漏洞请按[安全政策](SECURITY.md)反馈。
 
-## 发布流程
+## 发布预览版
 
-修改 `package.json`、`cordis.patch.yml`、README、文档或安全相关代码时，请同步运行 `node --test tests/release-metadata.test.mjs` 与 `node --test tests/security.test.mjs`，确保版本口径、隐私扫描、白名单与联网防护不被破坏。
-
-## 行为准则
-
-保持友善与学术诚信；引用他人工作时注明出处。
-
-## 反馈与贡献
-
-- 使用 [GitHub Issues](https://github.com/zhoupengyun572-cell/dsh-hana-research/issues) 提交可复现的问题或功能建议。
-- 提交 Pull Request 前请运行完整测试，并说明兼容性与数据迁移影响。
-- 请勿提交真实研究数据库、PDF、访问令牌、本机绝对路径或可识别参与者的信息。
+1. 统一根目录及 `web/` 的包版本、锁文件和 `lib/version.js`。更新中英文首页、使用手册、技术总览、安全政策、更新日志和 `docs/releases/v<版本>.md`。
+2. 运行构建、测试及打包检查。`package.json` 中的 `files` 指定安装内容。检查依赖变动和打包文件，勿提交 `output/`、开发记录、本地配置或真实 PDF。
+3. 推送形如 `v0.7.0-beta.1` 的新 Beta 标签会运行 Release 工作流。Windows 和 Ubuntu 上的 Node.js 22、24 通过测试后，工作流核对标签、提交、包版本和 SHA-256，再将同一份 CI 构建产物发布为 GitHub 预发布版。
+4. 手动重试时选择对应标签运行 Release 并填写同名标签。已发布的标签和附件请保留，修订时递增版本号。

@@ -1,6 +1,6 @@
 {
   "name": "dsh-hana-research",
-  "version": "0.5.0-beta.1",
+  "version": "0.7.0-beta.1",
   "description": "Hana Research for DeepSeek Harness: literature discovery, journal tracking, project libraries, PDF reading and research notes.",
   "repository": {
     "type": "git",
@@ -18,11 +18,20 @@
     "pdf-annotation"
   ],
   "type": "module",
+  "scripts": {
+    "test": "node scripts/run-tests.mjs && node --test web/tests/markdown.test.mjs",
+    "test:live": "node --test tests/live-search.mjs",
+    "build": "npm run build --prefix web"
+  },
   "main": "lib/index.js",
   "files": [
     "lib",
     "assets",
-    "docs/images",
+    "docs/images/project-library.png",
+    "docs/images/evidence-workflow.png",
+    "docs/images/reader-workspace.png",
+    "docs/images/academic-search.png",
+    "docs/images/library-search.png",
     "docs/PLUGIN_OVERVIEW.md",
     "docs/USER_GUIDE.md",
     "cordis.patch.yml",
@@ -67,6 +76,16 @@
     },
     "client": {
       "platform": "web"
+    },
+    "engines": {
+      "dsh": ">=0.1.0-rc.13"
+    },
+    "compatibility": {
+      "dshReleases": {
+        "0.1.0-rc.13": "compatible",
+        "0.2.2-rc.1": "compatible",
+        "0.3.0-rc.5": "compatible"
+      }
     }
   },
   "license": "MIT",
@@ -85,7 +104,7 @@
     "@deepseek-ai/dsh-tools": "0.1.1-rc.2"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-tools": ">=0.1.0-rc.13 <0.2.0"
+    "@deepseek-ai/dsh-tools": ">=0.1.0-rc.13 <0.3.0 || 0.3.0-rc.5"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-tools": {

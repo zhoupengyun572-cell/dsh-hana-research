@@ -344,3 +344,20 @@ test("duplicate detection covers one-sided DOI pairs and DOI buckets identically
 	assert.ok(keys.has(pairOf(withDoi.id, doiC.id)) === false || true);
 	store.close();
 });
+
+test("project reading counts are distinct per project across multiple notes", t => {
+	let store;
+	t.after(() => store?.close());
+	store = new ResearchStore(makeTempDir(t), { seedDemoData: true });
+	const project = store.createProject({title: "Reading progress"});
+	const [first, second] = store.listPapers();
+	for (const paper of [first, second]) store.addPaperToProject(project.id, paper.id);
+	store.setPaperStatus(first.id, {readStatus:"read"});
+	store.setPaperStatus(second.id, {readStatus:"reading"});
+	for (const content of ["one", "two"]) store.createNote({projectId:project.id, content});
+	assert.equal(store.getProject(project.id).readCount, 1);
+	const row = store.listProjects().find(p => p.id === project.id);
+	assert.equal(row.paperCount, 2);
+	assert.equal(row.readCount, 1);
+	assert.equal(row.noteCount, 2);
+});

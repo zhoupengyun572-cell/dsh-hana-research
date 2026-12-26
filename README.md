@@ -1,159 +1,96 @@
-# DSH Hana Research
+# Hana Research
 
-<p align="center">
-  <strong>为心理学与社会科学研究打造的本地优先文献工作台</strong><br />
-  在 DeepSeek Harness 中完成文献发现、PDF 精读、证据整理、系统综述与研究写作。
-</p>
+**DeepSeek Harness 里的本地文献工作台**，为心理学与社会科学研究者设计。可以从一篇 PDF 开始，边读边标注。写综述时，沿着笔记回到原文页码，或按项目检查哪些研究已筛选、哪些证据还需要补充。
 
-<p align="center">
-  <a href="https://github.com/zhoupengyun572-cell/dsh-hana-research/releases/tag/v0.5.0-beta.1"><img alt="Release" src="https://img.shields.io/github/v/release/zhoupengyun572-cell/dsh-hana-research?include_prereleases&style=flat-square"></a>
-  <a href="https://github.com/zhoupengyun572-cell/dsh-hana-research/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/zhoupengyun572-cell/dsh-hana-research/ci.yml?branch=main&style=flat-square&label=CI"></a>
-  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square"></a>
-  <img alt="Node.js 22.13+" src="https://img.shields.io/badge/Node.js-%E2%89%A522.13-43853d?style=flat-square&logo=node.js&logoColor=white">
-  <img alt="DeepSeek Harness plugin" src="https://img.shields.io/badge/DeepSeek_Harness-plugin-4b6bfb?style=flat-square">
-</p>
+[![Beta](https://img.shields.io/badge/Beta-0.7.0--beta.1-245cf3)](https://github.com/zhoupengyun572-cell/dsh-hana-research/releases/tag/v0.7.0-beta.1)
+[![CI](https://github.com/zhoupengyun572-cell/dsh-hana-research/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zhoupengyun572-cell/dsh-hana-research/actions/workflows/ci.yml)
+[![MIT](https://img.shields.io/badge/license-MIT-18735b)](LICENSE)
+[English](README.en.md) · [安装与升级](#安装与升级) · [使用手册](docs/USER_GUIDE.md) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/zhoupengyun572-cell/dsh-hana-research/issues/new/choose)
 
-<p align="center">
-  <b>中文</b> · <a href="README.en.md">English</a> ·
-  <a href="docs/USER_GUIDE.md">使用指南</a> ·
-  <a href="https://github.com/zhoupengyun572-cell/dsh-hana-research/issues">问题反馈</a>
-</p>
+![阅读工作台，左侧高亮 PDF 原文，右侧按页记录摘录和自己的理解](docs/images/reader-workspace.png)
 
-![Hana Research 阅读工作台：PDF、批注与结构化文献笔记](docs/images/reader-workspace.png)
+## 这次更新了什么
 
-> [!IMPORTANT]
-> 当前版本为 `0.5.0-beta.1`，面向 DeepSeek Harness 开发者预览版。Windows 已完成真实端到端验收；Ubuntu/Windows × Node 22/24 已通过自动化 CI。
+**0.7.0-beta.1** 把项目进度、检索和证据整理放到同一个工作区。打开已有文献的项目，就能看到筛选记录和证据矩阵。只想精读一篇文章，可以直接从文献列表打开 PDF。
 
-## 它解决什么问题
+| 项目库 | 证据工作流 |
+| --- | --- |
+| [![按项目查看阅读进度](docs/images/project-library.png)](docs/images/project-library.png) | [![核对 PRISMA 流程、筛选与编码](docs/images/evidence-workflow.png)](docs/images/evidence-workflow.png) |
+| 按状态、名称或更新时间找项目，切换卡片和列表。进度条表示项目内已读文献占比。 | 查看每个阶段的数量，点开具体研究，补录判断理由或提取结果。 |
+| **学术检索** | **文献管理** |
+| [![按数据库筛选学术检索结果](docs/images/academic-search.png)](docs/images/academic-search.png) | [![按 DOI、收藏和阅读状态查找文献](docs/images/library-search.png)](docs/images/library-search.png) |
+| 在本次结果里按来源、年份或 PDF 链接筛选。右侧 AI 解读对应整次检索。 | 通过 DOI、作者、期刊或摘要找文献，区分本地 PDF、开放链接和仅有题录的记录。 |
 
-研究资料经常散落在检索网页、PDF 阅读器、表格和笔记软件中。Hana Research 把这些环节收进同一个可追溯工作流：
+截图使用示例项目和合成 PDF，检索与 AI 结果为演示数据。新安装的资料库默认留空。
 
-1. 从 OpenAlex、Crossref、arXiv 和 PubMed 发现文献，或直接上传本地 PDF。
-2. 按研究问题建立项目，让每篇文献、批注、任务和笔记都有明确归属。
-3. 在三栏阅读器中精读 PDF，把高亮、原文摘录和研究者判断连接到具体页码。
-4. 需要系统综述时，再展开双阶段筛选、PRISMA、研究编码、偏倚风险和 GRADE。
-5. 导出项目笔记、证据矩阵、引文和带批注 PDF，并把当前上下文交给 Harness Agent 协作。
+## 安装与升级
 
-## 核心能力
+需要 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 和可用的 `dsh` 命令，插件运行环境要求 Node.js 22.13 或以上。**桌面版和网页版分别管理插件**，按你正在使用的版本选一条命令即可。
 
-| 工作阶段 | Hana Research 提供什么 |
-|---|---|
-| 文献发现 | 四源并发检索、AI 解读、保存检索、新结果提醒、期刊同步、自定义期刊源 |
-| 项目组织 | 项目库、文献角色、阅读状态、优先级、研究任务、跨文献关系与下一步建议 |
-| PDF 精读 | 目录/缩略图/搜索、彩色批注、逐页定位、阅读进度、结构化摘录与文献总结 |
-| 系统综述 | 纳排标准、题录/摘要与全文双阶段筛选、双人独立判断、冲突仲裁、PRISMA 2020 |
-| 证据综合 | 自定义研究编码、RoB 2 / ROBINS-I、GRADE、证据矩阵与论证链 |
-| 导出与协作 | Markdown、DOCX、PDF、CSV、XLSX、BibTeX、RIS；21 个 Harness Agent 工具 |
-
-系统综述工具采用渐进披露：如果你只想收藏、阅读和记笔记，可以跳过筛选、编码与质量评定。
-
-## 界面预览
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/project-library.png" alt="Hana Research 项目库" /><br />
-      <sub><b>项目库</b>：每个研究问题拥有独立的文献、PDF、任务和笔记空间。</sub>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/project-overview.png" alt="Hana Research 项目概览" /><br />
-      <sub><b>项目概览</b>：聚焦下一步、最近活动和证据缺口，避免把所有工具堆在首屏。</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/evidence-workflow.png" alt="Hana Research 系统综述与项目文献" /><br />
-      <sub><b>证据工作流</b>：按需展开筛选、数据提取和质量评定。</sub>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/reader-workspace.png" alt="Hana Research PDF 阅读工作台" /><br />
-      <sub><b>阅读工作台</b>：原文、批注与结构化文献笔记保持同屏并可回到来源页。</sub>
-    </td>
-  </tr>
-</table>
-
-截图使用合成演示 PDF 与公开书目信息，不包含真实用户项目或私人研究数据。
-
-## 安装
-
-需要已安装的 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 和 `web` Profile。推荐固定到已发布标签：
+**桌面版**　打开 PowerShell 或终端，粘贴并回车。
 
 ```powershell
-dsh plugin --profile web add github:zhoupengyun572-cell/dsh-hana-research#v0.5.0-beta.1
+dsh plugin --profile desktop add "github:zhoupengyun572-cell/dsh-hana-research#v0.7.0-beta.1"
 ```
 
-安装完成后重启 Harness。插件会通过包内 `dsh.bundle` 自动加入 `web` Profile，无需手工编辑配置。
-
-也可以从 [GitHub Release](https://github.com/zhoupengyun572-cell/dsh-hana-research/releases/tag/v0.5.0-beta.1) 下载 `.tgz`。发布包 SHA-256：
-
-```text
-437495d420fdff5268d8fb5431a06b8f7afcb7702ae4aa7133531f6bd9b2a8e7
-```
-
-更新与卸载：
+**网页版**　使用 `web` 配置的用户运行这条。
 
 ```powershell
-dsh plugin --profile web update dsh-hana-research
-dsh plugin --profile web remove dsh-hana-research
+dsh plugin --profile web add "github:zhoupengyun572-cell/dsh-hana-research#v0.7.0-beta.1"
 ```
 
-卸载插件不会自动删除研究数据。
+完全退出并重新打开 Harness，点击侧栏底部的 **科研**。看到「文献中心」和「项目库」即表示插件已加载。找不到 `dsh` 时，先检查 Harness 的命令行工具是否已安装并加入 PATH，再重新打开终端。
 
-## 三分钟开始使用
+<details>
+<summary>从旧版升级、下载安装包或卸载</summary>
 
-1. 打开“项目库”，新建一个研究项目。
-2. 在项目中上传 PDF，或从“文献中心”检索并导入开放文献。
-3. 打开 PDF，选中文字创建批注或摘录；在右侧总结模板中整理研究问题、方法、结果与局限。
-
-完整流程、快捷键和系统综述说明见[用户使用指南](docs/USER_GUIDE.md)。
-
-## 本地数据与安全边界
-
-- 数据默认存放在 `$DSH_HOME/plugin-data/hana-research/`，包括 SQLite `research.db`、PDF、翻译与项目笔记。
-- 当前数据库为 **schema v22**；升级前会在需要时保留迁移快照。
-- 新安装默认是空数据库，不自动携带作者项目或演示文献。
-- 写入型 Agent 工具需要用户确认，并由 Harness approval 与本地审计记录约束。
-- 联网检索、开放 PDF 下载、AI 解读与翻译的目标域名和限制见[安全政策](SECURITY.md)。
-- 生产依赖无已知高危/严重漏洞；剩余上游告警与平台验证边界在安全政策中如实披露。
-
-## 兼容性与已知限制
-
-- Node.js `>=22.13.0`；Harness 实机基线为 `@deepseek-ai/dsh-tools 0.1.0-rc.13`，CI 使用可公开安装的 `0.1.1-rc.2` 回归。
-- Windows 已完成安装、阅读、批注、导出、更新和卸载闭环；Ubuntu 当前只有自动化 CI，没有完整 GUI 人工验收。
-- UI 当前以简体中文为主。
-- Harness 仍处开发者预览期，因此暂不承诺跨所有预览版本的稳定兼容。
-
-## 文档
-
-- [用户使用指南](docs/USER_GUIDE.md)：快速上手、工作流、功能树、FAQ 与备份恢复
-- [插件技术总览](docs/PLUGIN_OVERVIEW.md)：架构、能力矩阵、数据模型、API 与 Agent 工具
-- [更新日志](CHANGELOG.md)
-- [安全政策](SECURITY.md)
-- [贡献指南](CONTRIBUTING.md)
-- [第三方许可证](THIRD_PARTY_LICENSES.md)
-
-## 开发与验证
+1. 升级前退出 Harness，复制整个 `$DSH_HOME/plugin-data/hana-research/` 到安全位置。未设置 `DSH_HOME` 时，从用户主目录的 `.dsh` 文件夹开始找。
+2. 在原来使用的配置下重新执行上方对应的 `add` 命令。这样会指定本次版本。由 0.5.0-beta.1 升级仍使用 **schema v22**，无需手工转换数据库。
+3. 也可以从 [GitHub Releases](https://github.com/zhoupengyun572-cell/dsh-hana-research/releases/tag/v0.7.0-beta.1) 下载 `.tgz` 和 `.sha256`，在下载目录执行下列命令。先比对输出和校验文件，匹配后再安装。请保留本地安装文件，配置可能继续引用它。
 
 ```powershell
+Get-FileHash .\dsh-hana-research-0.7.0-beta.1.tgz -Algorithm SHA256
+dsh plugin --profile desktop add "./dsh-hana-research-0.7.0-beta.1.tgz"
+```
+
+卸载桌面版插件使用 `dsh plugin --profile desktop remove dsh-hana-research`。网页版将 `desktop` 换为 `web`。卸载会保留本地研究资料。
+
+</details>
+
+## 第一次使用
+
+以「睡眠质量与次日情绪调节」为例。
+
+1. 在 **项目库 → 新建项目** 写下研究问题。如果已有论文，进入项目点 **上传 PDF**。单个文件上限为 40 MiB。
+2. 想找更多论文，在 **文献中心 → 学术检索** 输入 `sleep quality emotion regulation`，确认右上角的目标项目，再保存或导入相关结果。只有题录时，可稍后补充有权使用的全文。
+3. 打开 PDF，选中方法或结果中的一句话，在右侧记下自己的理解，例如「这里比较的是同一个人不同日期的表现」。点摘录回到原文页核对。
+4. 回到项目，打开 **任务与笔记** 或 **导出笔记**。需要做系统综述时，再进入 **证据工作流** 设定筛选标准、记录排除原因并核对证据矩阵。
+
+## 功能与边界
+
+| 想完成的工作 | 可以使用的功能 |
+| --- | --- |
+| 追踪新论文 | OpenAlex、Crossref、arXiv、PubMed，保存检索、期刊同步和主题订阅 |
+| 在已有资料里查找 | 库内查找搜索题录，PDF 全文搜索已建立索引的本地正文，可定位到页。扫描件需要可提取的文字层 |
+| 精读和比较 | 目录、缩略图、专注阅读、批注、结构化摘录、论文总结、跨文献关系 |
+| 系统综述 | 题录与全文两阶段筛选、双人评审、冲突仲裁、AI 预筛建议、PRISMA 2020 台账 |
+| 提取与评价 | 自定义编码、RoB 2、ROBINS-I、GRADE、证据矩阵。最终判断由研究者做出 |
+| 导出与协作 | 按内容导出 Markdown、DOCX、PDF、CSV、XLSX、BibTeX 或 RIS。21 个 Harness 工具可查询上下文或申请写入 |
+
+**隐私与联网**　数据库、PDF、批注和笔记保存在本机。联网检索和引用核验会向外部数据源发送查询。AI 解读、翻译和 Agent 协作可能把所选内容交给宿主配置的模型服务。处理敏感资料前，请先核对模型设置和[数据说明](SECURITY.md)。Agent 写入需要确认。
+
+**兼容范围**　界面以简体中文为主。清单列出 Harness `0.1.0-rc.13`、`0.2.2-rc.1` 和 `0.3.0-rc.5`。新版工作区用 Windows 上的隔离 Web 环境和示例库验证。自动化测试覆盖 Windows 与 Ubuntu，尚未完成 macOS 和 Linux 桌面端的手工验收。
+
+## 开发与反馈
+
+```bash
 npm ci
-node scripts/run-tests.mjs
-
-cd web
-npm ci
-node --test tests/*.test.mjs
+npm ci --prefix web
 npm run build
+npm test
+npm pack --dry-run
 ```
 
-完整测试基线：根测试 167/167、阅读器编辑器测试 13/13。公开 CI 覆盖 Ubuntu/Windows × Node 22/24，并验证发布包白名单和体积上限。
+阅读器源码在 `web/src/`，构建结果随插件发布。测试包含数据层、API、交互、编辑器、包内容和体积检查。
 
-## 反馈与贡献
-
-- Bug：[提交问题](https://github.com/zhoupengyun572-cell/dsh-hana-research/issues/new?template=bug_report.yml)
-- 功能建议：[提交功能请求](https://github.com/zhoupengyun572-cell/dsh-hana-research/issues/new?template=feature_request.yml)
-- 安全问题：请遵循[安全政策](SECURITY.md)，不要在公开 Issue 中披露敏感细节。
-
-欢迎先阅读[贡献指南](CONTRIBUTING.md)。提交问题时请附 Harness/Node 版本、操作系统、复现步骤和必要的脱敏日志。
-
-## License
-
-[MIT](LICENSE) © 2026 Hana Research contributors
+[技术总览](docs/PLUGIN_OVERVIEW.md) · [贡献指南](CONTRIBUTING.md) · [报告问题](https://github.com/zhoupengyun572-cell/dsh-hana-research/issues/new?template=bug_report.yml) · [功能建议](https://github.com/zhoupengyun572-cell/dsh-hana-research/issues/new?template=feature_request.yml) · [第三方许可](THIRD_PARTY_LICENSES.md) · [MIT 许可证](LICENSE)

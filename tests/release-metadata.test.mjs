@@ -48,6 +48,11 @@ test("release metadata uses one package and asset version", () => {
 	assert.equal(rootPackage.name, "dsh-hana-research");
 	assert.equal(rootPackage.version, HANA_RELEASE_VERSION);
 	assert.equal(webPackage.version, HANA_RELEASE_VERSION);
+	for (const lock of ["package-lock.json", "web/package-lock.json"]) {
+		const json = readJson(lock);
+		assert.equal(json.version, HANA_RELEASE_VERSION, lock);
+		assert.equal(json.packages[""].version, HANA_RELEASE_VERSION, lock);
+	}
 });
 
 test("package declares an installable Harness bundle", () => {
@@ -68,18 +73,43 @@ test("runtime dependencies and compatibility are declared", () => {
 	assert.match(rootPackage.engines?.node ?? "", /^>=22\.13\.0$/);
 	// defineTool comes from the host; the exact dev-baseline version (0.1.0-rc.13) is not on
 	// public npm, so the peer must stay optional or every bare install fails with ETARGET.
-	assert.equal(rootPackage.peerDependencies?.["@deepseek-ai/dsh-tools"], ">=0.1.0-rc.13 <0.2.0");
+	// Upper bound covers the 0.2.x host line (dsh-tools 0.2.2-rc.1 ships with DSH desktop).
+	assert.equal(rootPackage.peerDependencies?.["@deepseek-ai/dsh-tools"], ">=0.1.0-rc.13 <0.3.0 || 0.3.0-rc.5");
 	assert.equal(rootPackage.devDependencies?.["@deepseek-ai/dsh-tools"], "0.1.1-rc.2");
 	assert.equal(rootPackage.peerDependenciesMeta?.["@deepseek-ai/dsh-tools"]?.optional, true);
+	// Declared host line and per-release compatibility notes travel with the manifest.
+	assert.match(rootPackage.dsh?.engines?.dsh ?? "", /^>=0\.1\.0-rc\.13$/);
+	for (const host of ["0.1.0-rc.13", "0.2.2-rc.1", "0.3.0-rc.5"]) {
+		assert.equal(rootPackage.dsh?.compatibility?.dshReleases?.[host], "compatible");
+	}
 });
 
 test("public documentation reports the current release and schema", () => {
 	const readme = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
 	const guide = fs.readFileSync(path.join(ROOT, "docs/USER_GUIDE.md"), "utf8");
 	const overview = fs.readFileSync(path.join(ROOT, "docs/PLUGIN_OVERVIEW.md"), "utf8");
-	for (const document of [readme, guide, overview]) {
+	const english = fs.readFileSync(path.join(ROOT, "README.en.md"), "utf8");
+	for (const document of [readme, english, guide, overview]) {
 		assert.match(document, new RegExp(HANA_RELEASE_VERSION.replaceAll(".", "\\.")));
 		assert.match(document, new RegExp(`schema (?:v)?${RESEARCH_SCHEMA_VERSION}`, "i"));
+	}
+});
+
+test("installation instructions, release notes and screenshots match the build", () => {
+	const tag = "v" + HANA_RELEASE_VERSION;
+	const archive = "dsh-hana-research-" + HANA_RELEASE_VERSION + ".tgz";
+	const notes = fs.readFileSync(path.join(ROOT, "docs/releases", tag + ".md"), "utf8");
+	assert.ok(notes.includes(archive));
+	for (const file of ["README.md", "README.en.md"]) {
+		const doc = fs.readFileSync(path.join(ROOT, file), "utf8");
+		assert.ok(doc.includes("/releases/tag/" + tag));
+		assert.ok(doc.includes(archive));
+		for (const profile of ["desktop", "web"]) {
+			assert.ok(doc.includes(`dsh plugin --profile ${profile} add "github:zhoupengyun572-cell/dsh-hana-research#${tag}"`), file);
+		}
+		for (const [, target] of doc.matchAll(/\]\(([^)#\s]+)\)/g)) {
+			if (!target.startsWith("https://")) assert.ok(fs.existsSync(path.join(ROOT, target)), target);
+		}
 	}
 });
 
@@ -91,6 +121,9 @@ test("community runtime and public docs do not expose author-local paths", () =>
 	const authorProjects = new RegExp([["Chat", "-SJT"].join(""), ["青少年", "情绪应对"].join("")].join("|"), "i");
 	const publicFiles = [
 		"README.md",
+		"README.en.md",
+		"SECURITY.md",
+		`docs/releases/v${HANA_RELEASE_VERSION}.md`,
 		"docs/PLUGIN_OVERVIEW.md",
 		"docs/USER_GUIDE.md",
 		"lib/index.js",
@@ -155,6 +188,12 @@ test("release package is whitelist-only and stays within the size budget", () =>
 	// Regression guard: every tools/*.js module imported by lib/ must ship, or the
 	// plugin tree fails to load in a fresh install (caught by the R3 smoke test).
 	const packedPaths = new Set(packed.files.map((file) => file.path));
+	for (const asset of ["desktop.css", "workspace.css", "library-model.js", "reader-workbench.js", "reader-workbench.css"]) {
+		assert.ok(packedPaths.has("assets/" + asset), asset);
+	}
+	for (const name of packedPaths) {
+		assert.doesNotMatch(name, /(?:^|\/)\.env|\.(?:db(?:-wal|-shm)?|sqlite|map|key|pem|pdf|log|tgz)$/i);
+	}
 	const libSources = fs.readdirSync(path.join(ROOT, "lib")).filter((name) => name.endsWith(".js"));
 	for (const name of libSources) {
 		const content = fs.readFileSync(path.join(ROOT, "lib", name), "utf8");
@@ -181,6 +220,9 @@ test("bundled reader ships only the pdfium workbench, not the legacy pdf.js app"
 		"assets/reader-workbench.css",
 		"assets/research.js",
 		"assets/research.css",
+		"assets/workspace.css",
+		"assets/desktop.css",
+		"assets/library-model.js",
 		"assets/theme-bridge.js",
 		"assets/vendor/pdfjs.mjs",
 		"assets/vendor/embedpdf/pdfium.wasm",

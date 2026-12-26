@@ -84,3 +84,10 @@ button, textarea { font: inherit; color: inherit; }
 .error { justify-content: center; align-items: center; text-align: center; }
 .error p { color: var(--muted); font-size: 11px; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* 无障碍：尊重宿主 prefers-reduced-motion。加载指示器属于必要的进度反馈，
+   不整体移除，只放慢到不易引发不适的节奏；其余过渡一律关闭。 */
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 2400ms; }
+  *, *::before, *::after { transition-duration: 1ms !important; }
+}

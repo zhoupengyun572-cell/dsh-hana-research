@@ -63,3 +63,23 @@ test("oversized request body is answered with 413 UPLOAD_TOO_LARGE", async (t) =
   assert.equal(response.status, 413);
   assert.equal(JSON.parse(response.body).error, "UPLOAD_TOO_LARGE");
 });
+
+test("library searches DOI, orders before paging and reports unfiltered counts", async t => {
+  const store = makeStore(t);
+  const api = createApiHandler({ logger: { error() {} } }, store);
+  const list = async query => JSON.parse((await request(api, { pathname: '/papers?paged=1&pageSize=20&' + query })).body);
+  const papers = store.listPapers();
+  const target = papers.at(-1);
+  store.setFavorite(target.id, true);
+  store.setPaperStatus(target.id, { readStatus: 'reading', priority: 'p0' });
+  const sorted = await list('order=priority');
+  assert.equal(sorted.papers[0].id, target.id);
+  const subset = await list('favorite=1&readStatus=reading');
+  assert.deepEqual(subset.papers.map(p => p.id), [target.id]);
+  assert.equal(subset.facets.counts.favorite, 1);
+  assert.equal(subset.facets.counts.reading, 1);
+  assert.equal(subset.facets.counts.unread, papers.length - 1);
+  const withDoi = papers.find(p => p.doi);
+  assert.ok((await list('q=' + encodeURIComponent(withDoi.doi.toUpperCase()))).papers.some(p => p.id === withDoi.id));
+  assert.equal((await list('localPdf=1')).pagination.total, 0);
+});
